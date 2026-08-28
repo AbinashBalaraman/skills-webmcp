@@ -181,15 +181,23 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-900 bg-slate-950/80 text-slate-500 text-xs py-4 text-center">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>Agent Skills GitHub MCP Bridge • Compatible with Model Context Protocol 2024-11-05</span>
-          <div className="flex items-center gap-4 text-[11px]">
+      <footer className="border-t border-slate-800/60 bg-slate-950/80 backdrop-blur text-slate-500 text-xs py-5">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <img src="/favicon.svg" alt="" className="w-5 h-5 rounded-md opacity-90" aria-hidden="true" />
+            <span>SkillsWebMcp • 4,900+ audited skills • MCP 2024-11-05 + WebMCP</span>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] flex-wrap justify-center">
+            <a href="https://github.com/AbinashBalaraman/skills-webmcp" target="_blank" rel="noreferrer" className="hover:text-slate-300 transition-colors">GitHub</a>
+            <span className="text-slate-700">•</span>
+            <a href="/api/webmcp/intro" target="_blank" rel="noreferrer" className="hover:text-slate-300 transition-colors">WebMCP Intro</a>
+            <span className="text-slate-700">•</span>
+            <a href="/llms.txt" target="_blank" rel="noreferrer" className="hover:text-slate-300 transition-colors">llms.txt</a>
+            <span className="text-slate-700">•</span>
             <span>Ollama</span>
             <span>LM Studio</span>
             <span>Claude Desktop</span>
             <span>Cursor</span>
-            <span>Open WebUI</span>
           </div>
         </div>
       </footer>

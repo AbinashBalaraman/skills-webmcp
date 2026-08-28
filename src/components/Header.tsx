@@ -37,14 +37,14 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="bg-slate-900 border-b border-slate-800 text-slate-100 sticky top-0 z-40">
+    <header className="bg-slate-900/80 backdrop-blur-xl border-b border-slate-800/80 text-slate-100 sticky top-0 z-40 supports-[backdrop-filter]:bg-slate-900/60">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           
           {/* Brand & Stats */}
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20 ring-1 ring-white/20 shrink-0">
-              <Layers className="w-5 h-5 text-white" />
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-500/25 ring-1 ring-white/15 shrink-0">
+              <img src="/favicon.svg" alt="" className="w-7 h-7 rounded-lg" aria-hidden="true" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -69,7 +69,7 @@ export const Header: React.FC<HeaderProps> = ({
               id="copy-webmcp-intro-btn"
               onClick={copyWebMcpEndpoint}
               title="Copy WebMCP AI Agent Self-Discovery URL for browser agents & LLMs"
-              className="bg-cyan-950/70 hover:bg-cyan-900/80 text-cyan-200 border border-cyan-700/50 rounded-lg px-3 py-1.5 text-xs font-mono flex items-center gap-2 transition-colors shadow-sm"
+              className="bg-cyan-950/70 hover:bg-cyan-900/80 text-cyan-200 border border-cyan-700/50 rounded-lg px-3 py-1.5 text-xs font-mono flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
             >
               <span className="text-cyan-400 font-semibold flex items-center gap-1">
                 <Globe className="w-3 h-3 text-cyan-400" />
@@ -84,7 +84,7 @@ export const Header: React.FC<HeaderProps> = ({
               id="copy-mcp-url-btn"
               onClick={copyMcpEndpoint}
               title="Copy MCP JSON-RPC URL for Claude Desktop & Cursor"
-              className="bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/60 rounded-lg px-3 py-1.5 text-xs font-mono flex items-center gap-2 transition-colors shadow-sm"
+              className="bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/60 rounded-lg px-3 py-1.5 text-xs font-mono flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
             >
               <span className="text-indigo-400 font-semibold flex items-center gap-1">
                 <Terminal className="w-3 h-3 text-indigo-400" />

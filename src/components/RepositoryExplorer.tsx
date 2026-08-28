@@ -82,7 +82,9 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
     <div className="space-y-6">
       
       {/* Top Banner & Quick Add */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl">
+      <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl relative overflow-hidden">
+        <div className="pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full bg-indigo-600/15 blur-3xl" aria-hidden="true" />
+        <div className="pointer-events-none absolute -bottom-12 -left-12 h-32 w-32 rounded-full bg-cyan-500/10 blur-3xl" aria-hidden="true" />
         <div className="space-y-1 max-w-2xl">
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold flex items-center gap-1.5">
@@ -107,7 +109,7 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
           <div
             key={repo.id}
             onClick={() => setSelectedRepoId(selectedRepoId === repo.id ? 'all' : repo.id)}
-            className={`cursor-pointer rounded-xl p-4 transition-all border ${
+            className={`cursor-pointer rounded-xl p-4 transition-all border hover:-translate-y-0.5 hover:shadow-lg hover:shadow-indigo-500/5 ${
               selectedRepoId === repo.id
                 ? 'bg-indigo-950/40 border-indigo-500/60 ring-1 ring-indigo-500/40'
                 : 'bg-slate-900/80 hover:bg-slate-900 border-slate-800'
@@ -150,7 +152,7 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-sm">
         {/* Search */}
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -225,7 +227,7 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
         {skills.map(skill => (
           <div
             key={skill.id}
-            className={`bg-slate-900 border rounded-xl p-5 flex flex-col justify-between transition-all hover:border-slate-700 ${
+            className={`bg-slate-900 border rounded-xl p-5 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/20 hover:border-slate-700 ${
               skill.isPinnedDirectTool ? 'border-indigo-500/40 bg-indigo-950/20' : 'border-slate-800'
             }`}
           >
