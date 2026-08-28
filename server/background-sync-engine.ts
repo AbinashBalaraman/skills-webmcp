@@ -3,11 +3,21 @@ import { SyncEngineStatus, SkillRepository } from '../src/types.js';
 import { githubScraper } from './github-scraper.js';
 import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 
 // On Vercel the app directory is read-only at runtime; /tmp is the writable scratch space.
 const WRITABLE_DIR = process.env.VERCEL ? '/tmp' : process.cwd();
 const CACHE_FILE = path.join(WRITABLE_DIR, '.skills-cache.json');
 const CACHE_MAX_AGE_MS = 20 * 60 * 60 * 1000; // 20 hours — refresh via daily sync
+
+// Bundled gzip snapshot of the catalog. On serverless cold starts (Vercel) the
+// writable cache is empty and a live GitHub re-scrape would take minutes, so we
+// hydrate instantly from this snapshot instead. Shipped via vercel.json includeFiles.
+// process.cwd() is the project root locally and /var/task on Vercel.
+const SNAPSHOT_CANDIDATES = [
+  path.join(process.cwd(), 'data', 'skills-snapshot.json.gz'),
+  '/var/task/data/skills-snapshot.json.gz'
+];
 
 export class BackgroundSyncEngine {
   private static instance: BackgroundSyncEngine;
@@ -27,21 +37,47 @@ export class BackgroundSyncEngine {
   }
 
   // Load previously scraped skills from disk so restarts don't re-scrape 2850 files.
+  // Falls back to the bundled gzip snapshot (serverless cold starts).
   private tryLoadCache(): void {
     try {
-      if (!fs.existsSync(CACHE_FILE)) return;
-      const stat = fs.statSync(CACHE_FILE);
-      if (Date.now() - stat.mtimeMs > CACHE_MAX_AGE_MS) {
-        console.log('[sync-cache] cache stale (>20h) — will re-scrape');
-        return;
+      if (fs.existsSync(CACHE_FILE)) {
+        const stat = fs.statSync(CACHE_FILE);
+        if (Date.now() - stat.mtimeMs > CACHE_MAX_AGE_MS) {
+          console.log('[sync-cache] cache stale (>20h) — will re-scrape');
+        } else {
+          const raw = fs.readFileSync(CACHE_FILE, 'utf-8');
+          const data = JSON.parse(raw);
+          const loaded = this.registry.loadFromCache(data);
+          this.cacheFresh = loaded > 0;
+          console.log(`[sync-cache] loaded ${loaded} skills from disk cache (skipping cold-start scrape)`);
+          return;
+        }
       }
-      const raw = fs.readFileSync(CACHE_FILE, 'utf-8');
-      const data = JSON.parse(raw);
-      const loaded = this.registry.loadFromCache(data);
-      this.cacheFresh = loaded > 0;
-      console.log(`[sync-cache] loaded ${loaded} skills from disk cache (skipping cold-start scrape)`);
+      // No fresh writable cache — try the bundled snapshot (instant hydration).
+      this.tryLoadSnapshot();
     } catch (err: any) {
       console.log(`[sync-cache] cache load failed: ${err.message} — falling back to scrape`);
+    }
+  }
+
+  // Hydrate the registry from the bundled gzip snapshot. Used on serverless
+  // cold starts where scraping GitHub would take minutes.
+  private tryLoadSnapshot(): void {
+    for (const candidate of SNAPSHOT_CANDIDATES) {
+      try {
+        if (!fs.existsSync(candidate)) continue;
+        const gz = fs.readFileSync(candidate);
+        const raw = zlib.gunzipSync(gz).toString('utf-8');
+        const data = JSON.parse(raw);
+        const loaded = this.registry.loadFromCache(data);
+        if (loaded > 0) {
+          this.cacheFresh = true;
+          console.log(`[sync-cache] hydrated ${loaded} skills from bundled snapshot (${(gz.length / 1048576).toFixed(1)}MB gz)`);
+          return;
+        }
+      } catch (err: any) {
+        console.log(`[sync-cache] snapshot load failed (${candidate}): ${err.message}`);
+      }
     }
   }
 
