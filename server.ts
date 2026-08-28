@@ -390,7 +390,8 @@ curl -X POST ${baseUrl}/api/mcp \\
   // 7. WebMCP APIs (W3C Web Model Context Protocol standard)
   const getBaseUrl = (req: express.Request) => {
     const host = req.get('host') || 'localhost:3000';
-    const protocol = req.protocol || 'http';
+    const forwarded = req.get('x-forwarded-proto');
+    const protocol = forwarded ? forwarded.split(',')[0].trim() : req.protocol || 'http';
     return `${protocol}://${host}`;
   };
 

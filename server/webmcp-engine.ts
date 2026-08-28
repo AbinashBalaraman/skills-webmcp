@@ -113,11 +113,20 @@ export class WebMCPEngine {
    */
   public getIntroSpec(baseUrl: string = 'http://localhost:3000') {
     const tools = this.getWebTools();
+    const primaryTools = tools.filter(t => ['search_skills', 'get_skill_manual'].includes(t.name));
     return {
       protocol: 'WebMCP (W3C Web Machine Learning CG Draft) & Model Context Protocol',
       service: 'SkillsWebMcp Agent Tools Bridge',
       version: '1.0.0',
       description: 'Production WebMCP and MCP server providing GitHub-scraped SKILL.md instruction files. LLMs discover skills via search, load the SKILL.md markdown, and follow its instructions themselves — no server execution.',
+      // Small-LLM quick start — 2 steps, copy-paste ready. This is all a small model needs.
+      quickStart: {
+        step1_search: `POST ${baseUrl}/api/webmcp/invoke  body {"name":"search_skills","args":{"keyword":"<topic>"}}`,
+        step2_load: `POST ${baseUrl}/api/webmcp/invoke  body {"name":"get_skill_manual","args":{"skillIdOrName":"<id-from-step1>"}}`,
+        getFallback: `GET ${baseUrl}/api/skills?search=<topic>&limit=5  (no JSON body needed)`,
+        curl_search: `curl -X POST ${baseUrl}/api/webmcp/invoke -H "Content-Type: application/json" -d '{"name":"search_skills","args":{"keyword":"<topic>"}}'`,
+        curl_load: `curl -X POST ${baseUrl}/api/webmcp/invoke -H "Content-Type: application/json" -d '{"name":"get_skill_manual","args":{"skillIdOrName":"<id>"}}'`,
+      },
       agentInstructions: {
         role: 'You are an intelligent AI Agent with access to SkillsWebMcp SKILL.md instruction files.',
         howToUseWebMCP: [
@@ -147,14 +156,14 @@ export class WebMCPEngine {
         mcpSseEndpoint: `${baseUrl}/api/mcp/sse`,
         repositoriesList: `${baseUrl}/api/skills/repositories`
       },
-      availableWebTools: tools.map(t => ({
+      availableWebTools: primaryTools.map(t => ({
         name: t.name,
         description: t.description,
         inputSchema: t.inputSchema,
         actionType: t.actionType,
         targetSelector: t.targetSelector
       })),
-      copyPasteSystemPromptForLLMs: `You have access to the SkillsWebMcp SKILL.md bridge at ${baseUrl}. Discover SKILL.md instruction files via POST ${baseUrl}/api/webmcp/invoke {"name":"search_skills","args":{"keyword":"<topic>"}} then load the full SKILL.md via {"name":"get_skill_manual","args":{"skillIdOrName":"<id>"}} and follow its instructions yourself. Skills are markdown instruction files, not executable server tools.`
+      copyPasteSystemPromptForLLMs: `SkillsWebMcp at ${baseUrl}: POST ${baseUrl}/api/webmcp/invoke {"name":"search_skills","args":{"keyword":"<topic>"}} then {"name":"get_skill_manual","args":{"skillIdOrName":"<id>"}} and follow the SKILL.md yourself. GET fallback: ${baseUrl}/api/skills?search=<topic>`
     };
   }
 
