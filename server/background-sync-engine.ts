@@ -4,7 +4,9 @@ import { githubScraper } from './github-scraper.js';
 import fs from 'fs';
 import path from 'path';
 
-const CACHE_FILE = path.join(process.cwd(), '.skills-cache.json');
+// On Vercel the app directory is read-only at runtime; /tmp is the writable scratch space.
+const WRITABLE_DIR = process.env.VERCEL ? '/tmp' : process.cwd();
+const CACHE_FILE = path.join(WRITABLE_DIR, '.skills-cache.json');
 const CACHE_MAX_AGE_MS = 20 * 60 * 60 * 1000; // 20 hours — refresh via daily sync
 
 export class BackgroundSyncEngine {

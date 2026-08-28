@@ -24,7 +24,9 @@ export interface StoredFileMeta {
 
 export type StoreIndex = Record<string, StoredFileMeta>;
 
-const STORE_DIR = path.join(process.cwd(), '.skill-store');
+// On Vercel the app directory is read-only at runtime; /tmp is the writable scratch space.
+const WRITABLE_DIR = process.env.VERCEL ? '/tmp' : process.cwd();
+const STORE_DIR = path.join(WRITABLE_DIR, '.skill-store');
 const FILES_DIR = path.join(STORE_DIR, 'files');
 const INDEX_FILE = path.join(STORE_DIR, 'index.json');
 

@@ -1,6 +1,5 @@
 import express from 'express';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import { skillsRegistry } from './server/skills-registry.js';
 import { mcpServerEngine } from './server/mcp-server.js';
@@ -25,9 +24,8 @@ if (syncEngine.hasFreshCache()) {
   }).catch(e => console.warn('[startup-sync] failed:', e?.message));
 }
 
-async function startServer() {
+async function createApp() {
   const app = express();
-  const PORT = Number(process.env.PORT) || 3000;
 
   // Enable CORS first so ALL responses (including JSON parse errors) have CORS headers
   app.use((req, res, next) => {
@@ -762,8 +760,10 @@ GitHub-scraped SKILL.md files from connected repositories. Search via search_ski
     });
   });
 
-  // Vite middleware for development vs static build in production
+  // Vite middleware for development vs static build in production.
+  // vite is loaded lazily so it is never bundled into the serverless build.
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -777,9 +777,21 @@ GitHub-scraped SKILL.md files from connected repositories. Search via search_ski
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Agent Skills MCP Server listening on http://localhost:${PORT}`);
+  return app;
+}
+
+// Standalone entry point (Render / local dev). On Vercel the app is exported
+// as a serverless handler instead — see api/index.ts.
+const isServerless = !!process.env.VERCEL;
+
+if (!isServerless) {
+  const PORT = Number(process.env.PORT) || 3000;
+  createApp().then(app => {
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Agent Skills MCP Server listening on http://localhost:${PORT}`);
+    });
   });
 }
 
-startServer();
+export default createApp;
+export { createApp };
