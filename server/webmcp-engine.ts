@@ -75,22 +75,6 @@ export class WebMCPEngine {
         status: 'active'
       },
       {
-        name: 'webmcp_connect_github_repository_form',
-        description: 'Connects and indexes a custom GitHub repository of agent skills into the server registry.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            owner: { type: 'string', description: 'GitHub owner / organization (e.g. VoltAgent)' },
-            repo: { type: 'string', description: 'Repository name (e.g. awesome-agent-skills)' },
-            branch: { type: 'string', description: 'Default branch (default "main")' }
-          },
-          required: ['owner', 'repo']
-        },
-        targetSelector: '#connect-repo-modal-form',
-        actionType: 'form_submit',
-        status: 'active'
-      },
-      {
         name: 'webmcp_extract_active_mcp_declarations',
         description: 'Reads and validates all active Model Context Protocol tools declared on this server.',
         inputSchema: {

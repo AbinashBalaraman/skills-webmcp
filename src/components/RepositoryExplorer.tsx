@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
-  Github, Plus, Search, Filter, Star, CheckCircle, AlertCircle, 
+  Github, Search, Filter, Star, AlertCircle, 
   ExternalLink, Pin, PinOff, FileText, Wrench, ShieldCheck, Code, Database, 
-  Globe, Cloud, Bot, Layers, X, Loader2, Sparkles, Shield, ArrowDownCircle
+  Globe, Cloud, Bot, Layers, X, Loader2, Shield, ArrowDownCircle
 } from 'lucide-react';
 import { AgentSkill, SkillRepository } from '../types';
 
@@ -33,15 +33,6 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedRepoId, setSelectedRepoId] = useState('all');
   const [selectedSkill, setSelectedSkill] = useState<AgentSkill | null>(null);
-
-  // New Repo Modal State
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newOwner, setNewOwner] = useState('');
-  const [newRepo, setNewRepo] = useState('');
-  const [newBranch, setNewBranch] = useState('main');
-  const [githubToken, setGithubToken] = useState('');
-  const [isImporting, setIsImporting] = useState(false);
-  const [importMessage, setImportMessage] = useState<{ text: string; success: boolean } | null>(null);
 
   const observerTarget = useRef<HTMLDivElement>(null);
 
@@ -87,45 +78,6 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
     'Cloud & Infrastructure'
   ];
 
-  const handleImportRepo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newOwner || !newRepo) return;
-
-    setIsImporting(true);
-    setImportMessage(null);
-
-    try {
-      const res = await fetch('/api/skills/fetch-repo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          owner: newOwner.trim(),
-          repo: newRepo.trim(),
-          branch: newBranch.trim() || 'main',
-          githubToken: githubToken.trim() || undefined
-        })
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        setImportMessage({ text: data.message, success: true });
-        onRefresh();
-        setTimeout(() => {
-          setShowAddModal(false);
-          setNewOwner('');
-          setNewRepo('');
-          setImportMessage(null);
-        }, 1800);
-      } else {
-        setImportMessage({ text: data.message || 'Import failed', success: false });
-      }
-    } catch (err: any) {
-      setImportMessage({ text: err.message || 'Network error connecting to GitHub API', success: false });
-    } finally {
-      setIsImporting(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       
@@ -147,14 +99,6 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
           </p>
         </div>
 
-        <button
-          id="connect-repo-btn"
-          onClick={() => setShowAddModal(true)}
-          className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-all shadow-md shadow-indigo-600/30 hover:shadow-indigo-600/50 flex items-center gap-2 shrink-0 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          Connect GitHub Repo
-        </button>
       </div>
 
       {/* Connected Repositories Grid */}
@@ -388,114 +332,6 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
           <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
             Try adjusting your search query, selecting "All Categories", or importing a new GitHub repository above.
           </p>
-        </div>
-      )}
-
-      {/* Connect Repo Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Github className="w-5 h-5 text-indigo-400" />
-                <h3 className="font-bold text-white text-base">Connect GitHub Repository</h3>
-              </div>
-              <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-slate-200">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleImportRepo} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">GitHub Owner / Org</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. VoltAgent, microsoft, anthropics"
-                  value={newOwner}
-                  onChange={e => setNewOwner(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Repository Name</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. awesome-agent-skills, skills"
-                  value={newRepo}
-                  onChange={e => setNewRepo(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Target Branch</label>
-                <input
-                  type="text"
-                  placeholder="main"
-                  value={newBranch}
-                  onChange={e => setNewBranch(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">
-                  GitHub Personal Access Token (Optional)
-                </label>
-                <input
-                  type="password"
-                  placeholder="ghp_..."
-                  value={githubToken}
-                  onChange={e => setGithubToken(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none font-mono"
-                />
-                <span className="text-[11px] text-slate-400 mt-1 block">
-                  Needed only for private repositories or to avoid GitHub API public rate limits.
-                </span>
-              </div>
-
-              {importMessage && (
-                <div className={`p-3 rounded-lg border flex items-center gap-2 ${
-                  importMessage.success 
-                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300' 
-                    : 'bg-rose-950/40 border-rose-500/40 text-rose-300'
-                }`}>
-                  {importMessage.success ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
-                  <span>{importMessage.text}</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-3.5 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isImporting}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium flex items-center gap-1.5 shadow-md shadow-indigo-600/30 disabled:opacity-50"
-                >
-                  {isImporting ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Scanning Repos...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-3.5 h-3.5" />
-                      Fetch & Parse Skills
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
         </div>
       )}
 

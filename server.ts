@@ -450,7 +450,7 @@ curl -X POST ${baseUrl}/api/mcp \\
       return res.status(400).json({
         success: false,
         error: 'Missing tool name. Send {"name":"<tool_name>","args":{...}}',
-        availableTools: ['search_skills', 'get_skill_manual', 'webmcp_extract_active_mcp_declarations', 'webmcp_connect_github_repository_form']
+        availableTools: ['search_skills', 'get_skill_manual', 'webmcp_extract_active_mcp_declarations']
       });
     }
     // Normalize args across every shape agents send: {args}, {arguments}, {params}, top-level, or MCP tools/call {arguments}.
@@ -670,15 +670,13 @@ GitHub-scraped SKILL.md files from connected repositories. Search via search_ski
   });
 
   // Fetch & Parse Custom GitHub Repository
+  // Disabled on public deployments: the catalog is curated, and open repo
+  // ingestion would let any visitor add arbitrary repositories.
   app.post('/api/skills/fetch-repo', async (req, res) => {
-    const { owner, repo, branch = 'main', githubToken } = req.body;
-    if (!owner || !repo) {
-      res.status(400).json({ error: 'Owner and repo are required (e.g. "VoltAgent", "awesome-agent-skills")' });
-      return;
-    }
-
-    const result = await skillsRegistry.fetchAndParseGitHubRepo(owner, repo, branch, githubToken);
-    res.json(result);
+    res.status(403).json({
+      success: false,
+      error: 'Custom repository ingestion is disabled on this deployment. The skill catalog is curated.'
+    });
   });
 
   // Toggle Pin Direct Tool status
