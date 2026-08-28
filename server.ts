@@ -596,22 +596,38 @@ curl -X POST ${baseUrl}/api/mcp \\
 
 You do NOT need to launch a browser, take screenshots, or do DOM scraping. Use plain HTTP POST to discover and load SKILL.md files.
 
+### Professional Decomposition (Required — Read First)
+
+Act as a professional: before searching, decompose your task into required skill domains and search each domain separately. Do NOT search the literal task phrase if it is too specific — it will return 0 results.
+
+- Example: "beautiful waterfall animation" → domains: animation, 3d, canvas, shader, gsap, motion design, ui. Search: "animation", "3d", "canvas-design", "shader", "gsap" (2-3 domains is enough), then combine results and pick 1-2 best skills.
+- Available domains: animation, ui, 3d, three.js, webgl, shader, gsap, canvas, particle, motion, design, frontend, tailwind, lottie, scroll
+- If a search returns 0, broaden to domain terms and combine. GET fallback needs no JSON: GET \`${baseUrl}/api/skills?search=<domain>&limit=5\`
+
 ### Option A: WebMCP HTTP (Simplest — Recommended for ChatGPT, Gemini, Claude Web)
 
 **Discovery:** GET \`${baseUrl}/api/webmcp/intro\` — returns full spec with all endpoints.
 **Tools list:** GET \`${baseUrl}/api/webmcp/tools\` — returns available WebMCP tools (search_skills, get_skill_manual).
-**Search:** POST \`${baseUrl}/api/webmcp/invoke\` \`{"name":"search_skills","args":{"keyword":"<topic>"}}\`
+**Search:** POST \`${baseUrl}/api/webmcp/invoke\` \`{"name":"search_skills","args":{"keyword":"<domain>"}}\` — search a domain, repeat for 2-3 domains
 **Load SKILL.md:** POST \`${baseUrl}/api/webmcp/invoke\` \`{"name":"get_skill_manual","args":{"skillIdOrName":"<skill-id>"}}\` — returns the full SKILL.md markdown. Read it and follow its instructions yourself.
 
 **Workflow:**
-1. Search: \`POST ${baseUrl}/api/webmcp/invoke\` \`{"name":"search_skills","args":{"keyword":"unlazy"}}\`
+0. Decompose: break task into domains (e.g., waterfall → animation + 3d + canvas + shader)
+1. Search: \`POST ${baseUrl}/api/webmcp/invoke\` \`{"name":"search_skills","args":{"keyword":"animation"}}\` (repeat for 2-3 domains)
 2. Load SKILL.md: \`POST ${baseUrl}/api/webmcp/invoke\` \`{"name":"get_skill_manual","args":{"skillIdOrName":"<id-from-search>"}}\` — returns SKILL.md markdown
 3. Follow the SKILL.md instructions yourself (e.g., write GATES.md, run checks, etc.) — do NOT try to execute it as a server tool.
 
 **Curl examples (use curl.exe on Windows):**
 \`\`\`bash
-curl.exe -X POST ${baseUrl}/api/webmcp/invoke -H "Content-Type: application/json" -d '{"name":"search_skills","args":{"keyword":"unlazy"}}'
+curl.exe -X POST ${baseUrl}/api/webmcp/invoke -H "Content-Type: application/json" -d '{"name":"search_skills","args":{"keyword":"animation"}}'
 curl.exe -X POST ${baseUrl}/api/webmcp/invoke -H "Content-Type: application/json" -d '{"name":"get_skill_manual","args":{"skillIdOrName":"<skill-id>"}}'
+\`\`\`
+**PowerShell:**
+\`\`\`powershell
+Invoke-RestMethod -Uri "${baseUrl}/api/webmcp/invoke" -Method Post -ContentType "application/json" -Body '{"name":"search_skills","args":{"keyword":"animation","limit":5}}'
+Invoke-RestMethod -Uri "${baseUrl}/api/webmcp/invoke" -Method Post -ContentType "application/json" -Body '{"name":"get_skill_manual","args":{"skillIdOrName":"<id>"}}'
+# GET fallback (no JSON needed):
+Invoke-RestMethod -Uri "${baseUrl}/api/skills?search=animation&limit=5"
 \`\`\`
 
 ### Option B: MCP JSON-RPC 2.0 (For Claude Desktop, Cursor, Windsurf, VS Code Copilot)
