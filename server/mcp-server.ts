@@ -83,7 +83,7 @@ export class MCPServerEngine {
             serverInfo: {
               name: 'skills-webmcp',
               version: '1.0.0',
-              description: 'Production MCP & WebMCP server bridging 1,000+ GitHub agent skills for LLMs and AI coding assistants.'
+              description: 'Production MCP & WebMCP server bridging 4,900+ GitHub agent skills for LLMs and AI coding assistants.'
             }
           };
           break;
@@ -103,7 +103,7 @@ export class MCPServerEngine {
             serverInfo: {
               name: 'skills-webmcp',
               version: '1.0.0',
-              description: 'Production MCP bridge server with 1,000+ agent skills.',
+              description: 'Production MCP bridge server with 4,900+ agent skills.',
               totalSkills: skillsRegistry.getSkills().length,
               activeMode: this.activeMode
             },
@@ -229,7 +229,7 @@ export class MCPServerEngine {
                   role: 'user',
                   content: {
                     type: 'text',
-                    text: `You have access to 1000+ specialized GitHub Agent Skills via the Agent Skills MCP server.\n\nTo accomplish the following task: "${task}"\n\nFirst call 'search_agent_skills' or 'list_active_skills' to find suitable tools, then inspect parameters with 'get_skill_manual', and run the chosen tool via 'execute_skill_action'.`
+                    text: `You have access to 4,900+ specialized GitHub Agent Skills via the Agent Skills MCP server.\n\nTo accomplish the following task: "${task}"\n\nFirst call 'search_agent_skills' or 'list_active_skills' to find suitable tools, then inspect parameters with 'get_skill_manual', and run the chosen tool via 'execute_skill_action'.`
                   }
                 }
               ]

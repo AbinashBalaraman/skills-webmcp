@@ -31,7 +31,7 @@ export class WebMCPEngine {
     const defaultWebTools: WebMCPTool[] = [
       {
         name: 'search_skills',
-        description: 'Universal Search Tool: Searches 1,000+ agent skills by domain keyword. Act as a professional: decompose your task into skill domains first (e.g., "waterfall animation" -> animation, 3d, canvas, shader, gsap) and search each domain separately. Do NOT search the literal task phrase if too specific. Alias: webmcp_search_skills_dom, search_agent_skills.',
+        description: 'Universal Search Tool: Searches 4,900+ agent skills by domain keyword. Act as a professional: decompose your task into skill domains first (e.g., "waterfall animation" -> animation, 3d, canvas, shader, gsap) and search each domain separately. Do NOT search the literal task phrase if too specific. Alias: webmcp_search_skills_dom, search_agent_skills.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -47,7 +47,7 @@ export class WebMCPEngine {
       },
       {
         name: 'webmcp_search_skills_dom',
-        description: 'Alias for search_skills: Searches 1,000+ developer and 3D agent skills by keyword or category.',
+        description: 'Alias for search_skills: Searches 4,900+ developer and 3D agent skills by keyword or category.',
         inputSchema: {
           type: 'object',
           properties: {

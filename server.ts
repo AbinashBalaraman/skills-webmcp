@@ -146,7 +146,7 @@ async function createApp() {
       serverInfo: {
         name: 'skills-webmcp',
         version: '1.0.0',
-        description: 'Production Model Context Protocol & WebMCP server bridging 1,000+ developer agent skills.'
+        description: 'Production Model Context Protocol & WebMCP server bridging 4,900+ developer agent skills.'
       },
       capabilities: {
         tools: { listChanged: true },
@@ -754,7 +754,7 @@ GitHub-scraped SKILL.md files from connected repositories. Search via search_ski
       name: "Agent Skills Hub",
       url: serverUrl,
       type: "mcp",
-      description: "Access 1000+ GitHub Agent Skills tools for local LLMs"
+      description: "Access 4,900+ GitHub Agent Skills tools for local LLMs"
     };
 
     const continueConfig = {

@@ -57,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </h1>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block">
-                Universal bridge executing 1,000+ developer agent skills across in-browser agents & AI IDEs
+                Universal bridge executing 4,900+ developer agent skills across in-browser agents & AI IDEs
               </p>
             </div>
           </div>

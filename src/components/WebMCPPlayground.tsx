@@ -102,7 +102,7 @@ export const WebMCPPlayground: React.FC = () => {
               WebMCP: In-Browser Tool Calling & Agent Discovery
             </h2>
             <p className="text-sm text-slate-300 max-w-3xl leading-relaxed">
-              WebMCP bridges over 1,000+ developer skills and browser UI actions directly to AI agents. In-browser models (such as Chrome Gemini Nano or web extensions) discover and execute tools natively via <code className="text-cyan-300 font-mono text-xs">document.modelContext</code> without synthetic clicks or DOM scraping.
+              WebMCP bridges over 4,900+ developer skills and browser UI actions directly to AI agents. In-browser models (such as Chrome Gemini Nano or web extensions) discover and execute tools natively via <code className="text-cyan-300 font-mono text-xs">document.modelContext</code> without synthetic clicks or DOM scraping.
             </p>
           </div>
 
@@ -233,7 +233,7 @@ export const WebMCPPlayground: React.FC = () => {
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Instead of flooding the agent's context window with 1,000+ tool schemas, the agent searches relevant skills on demand, keeping token consumption minimal.
+              Instead of flooding the agent's context window with 4,900+ tool schemas, the agent searches relevant skills on demand, keeping token consumption minimal.
             </p>
             <div className="bg-slate-900 p-2 rounded-lg text-[10px] font-mono text-slate-400 border border-slate-800">
               <code>GET /api/webmcp/intro<br />→ Dynamic Tool Discovery Schema</code>

@@ -44,7 +44,7 @@ export class SkillsRegistry {
         owner: 'VoltAgent',
         repo: 'awesome-agent-skills',
         branch: 'main',
-        description: 'Curated collection of 1000+ open-source agent skills, tools, and workflows for Claude, Gemini, OpenAI, and local LLMs.',
+        description: 'Curated collection of 4,900+ open-source agent skills, tools, and workflows for Claude, Gemini, OpenAI, and local LLMs.',
         url: 'https://github.com/VoltAgent/awesome-agent-skills',
         stars: 32400,
         skillCount: 14,
