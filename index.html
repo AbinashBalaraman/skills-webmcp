@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SkillsWebMcp — WebMCP & Model Context Protocol Bridge for Developer Skills</title>
+    <meta name="description" content="Production WebMCP & MCP server bridging 1,000+ open-source developer skills and tools into browser agents, Claude Desktop, Cursor IDE, and Windsurf." />
+    <meta name="keywords" content="WebMCP, MCP, Model Context Protocol, W3C WebML, Browser Agent, Claude Desktop, Cursor IDE, Windsurf, Developer Tools, Agent Skills" />
+    <meta name="author" content="SkillsWebMcp" />
+    
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="SkillsWebMcp — WebMCP & MCP Bridge for Developer Skills" />
+    <meta property="og:description" content="Connect 1,000+ GitHub agent skills and developer tools as executable WebMCP and MCP tools directly in the browser and AI IDEs." />
+    <meta property="og:site_name" content="SkillsWebMcp" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="SkillsWebMcp — WebMCP & MCP Bridge for Developer Skills" />
+    <meta name="twitter:description" content="Production WebMCP & MCP Server with Progressive Disclosure token management for in-browser agents, Claude Desktop, and Cursor." />
+    <meta name="theme-color" content="#0f172a" />
+    <!-- LLM discovery: lets any LLM given just the site URL find how to call tools WITHOUT a browser -->
+    <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Instructions — How to use this MCP/WebMCP server without a browser" />
+    <link rel="webmcp" href="/api/webmcp/intro" type="application/json" title="WebMCP Intro Spec" />
+    <link rel="mcp" href="/api/mcp" type="application/json" title="MCP JSON-RPC Endpoint" />
+  </head>
+  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
+    <div id="root"></div>
+    <!-- WebMCP (W3C Web Model Context Protocol standard) client polyfill -->
+    <script src="/api/webmcp/script"></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

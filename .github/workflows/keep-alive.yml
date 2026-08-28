@@ -1,0 +1,28 @@
+name: Keep Render Service Awake
+
+on:
+  schedule:
+    # Runs every 14 minutes (Render sleeps after 15 minutes of inactivity)
+    - cron: '*/14 * * * *'
+  push:
+    branches:
+      - main
+      - render
+  workflow_dispatch: # Allows manual trigger from GitHub Actions tab
+
+jobs:
+  ping-render:
+    name: Ping Render WebMCP Bridge
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Health Endpoint
+        run: |
+          echo "Sending keep-alive ping to Render service..."
+          RESPONSE_CODE=$(curl -s -o /dev/null -w "%{http_code}" https://skills-webmcp.onrender.com/api/webmcp/intro)
+          echo "HTTP Response Code: $RESPONSE_CODE"
+          if [ "$RESPONSE_CODE" -ge 200 ] && [ "$RESPONSE_CODE" -lt 400 ]; then
+            echo "Render service is awake and responding!"
+          else
+            echo "Warning: Received HTTP $RESPONSE_CODE. Retrying ping to root URL..."
+            curl -s -o /dev/null -w "%{http_code}" https://skills-webmcp.onrender.com/
+          fi

@@ -1,0 +1,15 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+PLAN.md
+GATES.md
+tasks/
+
+# Runtime data — scraped skill cache and permanent content store (rebuilt on first run)
+.skills-cache.json
+.skill-store/
