@@ -15,8 +15,17 @@ export interface SkillTool {
   sourceFile?: string;
 }
 
+export interface SkillAuditSummary {
+  flagged: boolean;
+  severity: 'none' | 'low' | 'medium' | 'high' | 'critical';
+  score: number;
+  hits: Array<{ category: string; count: number; sample: string }>;
+  auditedAt?: string;
+}
+
 export interface AgentSkill {
   id: string;
+  slug?: string;
   name: string;
   repoId: string;
   repoName: string;
@@ -32,6 +41,15 @@ export interface AgentSkill {
   compatibility: ('claude' | 'gemini' | 'ollama' | 'lm-studio' | 'openai')[];
   pathInRepo: string;
   lastUpdated?: string;
+  /** SHA-256 of readmeContent, used for dedupe and ETags. */
+  contentHash?: string;
+  wordCount?: number;
+  qualityScore?: number;
+  qualitySignals?: Record<string, number>;
+  license?: string | null;
+  quarantined?: boolean;
+  quarantineReasons?: string[];
+  audit?: SkillAuditSummary;
 }
 
 export interface SkillRepository {
@@ -49,6 +67,8 @@ export interface SkillRepository {
   lastSyncedAt?: string;
   customRepo?: boolean;
   license?: string;
+  licenseSpdx?: string | null;
+  licenseVerifiedAt?: string;
   isEligibleOpenSource?: boolean;
   auditNotes?: string;
 }
@@ -69,14 +89,31 @@ export interface SyncEngineStatus {
   }>;
 }
 
+export interface ToolAnnotations {
+  title?: string;
+  // MCP 2025-11-25 hints
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
+  // WebMCP draft hints (not 1:1 with MCP)
+  untrustedContentHint?: boolean;
+  consequentialHint?: boolean;
+  debugging?: boolean;
+}
+
 export interface WebMCPTool {
   name: string;
+  title?: string;
   description: string;
   inputSchema: {
     type: 'object';
     properties: Record<string, any>;
     required?: string[];
+    [key: string]: any;
   };
+  outputSchema?: Record<string, any>;
+  annotations?: ToolAnnotations;
   targetSelector?: string;
   actionType: 'form_submit' | 'dom_query' | 'api_fetch' | 'data_extract';
   status: 'active' | 'incubating';
@@ -84,12 +121,16 @@ export interface WebMCPTool {
 
 export interface MCPToolDefinition {
   name: string;
+  title?: string;
   description: string;
   inputSchema: {
     type: 'object';
     properties: Record<string, any>;
     required?: string[];
+    [key: string]: any;
   };
+  outputSchema?: Record<string, any>;
+  annotations?: ToolAnnotations;
 }
 
 export interface MCPLogEntry {

@@ -1,228 +1,290 @@
-# SkillsWebMcp
+# SkillsWebMCP
 
-**A production WebMCP & Model Context Protocol bridge for developer agent skills.**
+**A spec-current bridge between the open agent-skill ecosystem and both MCP and WebMCP.**
 
-SkillsWebMcp indexes thousands of open-source `SKILL.md` instruction files from curated GitHub repositories and exposes them to AI agents through two standards at once:
+SkillsWebMCP indexes `SKILL.md` instruction files from license-audited GitHub
+repositories and exposes them to agents through two standards at once:
 
-- **WebMCP** — the in-browser tool-calling API (`document.modelContext`) for browser agents and extensions.
-- **Model Context Protocol (MCP)** — a JSON-RPC 2.0 server for desktop clients and IDEs (Claude Desktop, Cursor, Windsurf, VS Code Copilot, Gemini CLI).
+- **MCP `2025-11-25`** — Streamable HTTP JSON-RPC for Claude, Cursor, VS Code,
+  Windsurf, Gemini CLI and custom agents.
+- **WebMCP** (W3C Web Machine Learning CG draft, 2026) — `document.modelContext`
+  for browser agents, extensions and in-page assistants.
 
-Skills are markdown instruction files. An agent discovers them via search, loads the full `SKILL.md`, and follows the instructions itself — the server never executes skill code.
+A skill is markdown. The server never executes it: an agent searches, loads the
+1–2 best matches, reads the instructions, and follows them itself.
+
+**Bundled catalog:** 3,694 skills from 17 license-eligible repositories (22 are
+connected; 5 are excluded because they have no SPDX license). Categories are a
+fixed 19-item taxonomy, not raw folder names.
 
 ---
 
-## Highlights
+## Why this exists
 
-- **~5,000 curated skills** from 22 license-verified repositories (Anthropic, VoltAgent, Composio, Mindrally, omer-metin, RobLe3, and more), covering 3D/graphics, security, cloud, databases, Git, and full-stack specializations.
-- **Spec-compliant WebMCP** — `document.modelContext.registerTool / getTools / executeTool`, `toolchange` events, abort-to-unregister, and declarative `<form toolname>` tools.
-- **Security pipeline** — every ingested `SKILL.md` passes an 8-category prompt-injection audit; flagged files are quarantined and never served. Repos must pass an open-source license allowlist.
-- **Incremental sync + permanent store** — raw `SKILL.md` files are persisted on disk keyed by GitHub blob SHA; syncs re-download only changed files.
-- **Instant serverless cold starts** — a gzip catalog snapshot hydrates ~5,000 skills in milliseconds on Vercel instead of re-scraping GitHub.
-- **Progressive disclosure** — agents load a lightweight meta-tool and mount skills on demand, saving context tokens.
+Agent skills are exploding, but discovery is fragmented: thousands of repos,
+inconsistent frontmatter, no search, no license signal, and no safe way for a
+browser agent to call a site's tools. Backend MCP servers don't help an agent
+that is already inside a page, and DOM scraping is brittle.
+
+SkillsWebMCP is the missing registry + bridge:
+
+| Problem | What this project does |
+| --- | --- |
+| Thousands of skills across 20+ repos | One searchable catalog with stable ids, categories, license evidence and quality scores |
+| Unknown license / supply chain | SPDX allowlist, strict by default, plus per-repo license evidence |
+| Prompt injection in skill text | Severity-scored audit; high/critical files are quarantined before serving |
+| Duplicate content across repos | Content-hash dedupe with deterministic survivor selection |
+| Browser agents can't use MCP | A spec-faithful `document.modelContext` runtime served as one script |
+| MCP clients need the latest transport | Streamable HTTP with sessions, SSE, Origin checks and protocol negotiation |
 
 ---
 
 ## Architecture
 
 ```text
-┌──────────────────────────────────────────────────────────────────┐
-│                        AI Clients & Agents                        │
-│  Claude Desktop · Cursor · Windsurf · VS Code Copilot · Browser   │
-└───────────────┬──────────────────────────────────┬───────────────┘
-                │ MCP (JSON-RPC 2.0 / SSE)         │ WebMCP (document.modelContext)
-                ▼                                  ▼
-┌──────────────────────────────────────────────────────────────────┐
-│                      SkillsWebMcp Bridge Server                   │
-│                                                                   │
-│   MCP Server Engine          WebMCP Engine                        │
-│   (JSON-RPC 2.0 / SSE)       (spec polyfill + HTTP invoke)        │
-│                                                                   │
-│   Security Auditor ──► Skills Registry ──► Search Index           │
-│   (prompt-injection)     (upsert/prune)    (typo-tolerant)        │
-│                                                                   │
-│   Background Sync Engine ──► GitHub Scraper ──► Content Store     │
-│   (24h schedule)             (SHA-incremental)  (.skill-store/)   │
-└──────────────────────────────────────────────────────────────────┘
+                    ┌──────────────────────────────────────────────┐
+   MCP clients      │  POST/GET/DELETE /api/mcp                    │
+   Claude · Cursor  │  MCP 2025-11-25 Streamable HTTP               │
+   VS Code · CLI    │  sessions · SSE · Origin guard · pagination   │
+                    └──────────────────┬───────────────────────────┘
+                                       │
+                    ┌──────────────────▼───────────────────────────┐
+   Browser agents   │  MCP engine (JSON-RPC 2.0)                    │
+   document.        │  tools · resources · prompts · completion     │
+   modelContext     └──────────────────┬───────────────────────────┘
+                    ┌──────────────────▼───────────────────────────┐
+                    │  Catalog: search index · dedupe · quality     │
+                    │  license policy · prompt-injection audit      │
+                    └──────────────────┬───────────────────────────┘
+                    ┌──────────────────▼───────────────────────────┐
+                    │  Sync: GitHub scraper → content store         │
+                    │  SHA-incremental · snapshot hydration         │
+                    └──────────────────────────────────────────────┘
 ```
 
 ---
 
-## Quick Start
-
-### Prerequisites
-
-- Node.js `>= 18`
-- npm `>= 9`
-
-### Install & run
+## Quick start
 
 ```bash
 git clone https://github.com/AbinashBalaraman/skills-webmcp.git
 cd skills-webmcp
 npm install
-
-cp .env.example .env   # optional but recommended
-
-npm run dev            # Express + Vite with hot reload
+cp .env.example .env
+npm run dev
 ```
 
-Open <http://localhost:3000>.
+Open <http://localhost:3000>. The first start hydrates the bundled catalog
+snapshot; with an empty cache it scrapes GitHub and writes `.skills-cache.json`.
 
-### Environment variables
+### Docker
 
-| Variable | Description | Default |
-| :--- | :--- | :--- |
-| `PORT` | Server port | `3000` |
-| `NODE_ENV` | `development` or `production` | `development` |
-| `APP_URL` | Optional public URL override for generated links | auto-detected |
-| `GITHUB_TOKEN` | Optional GitHub token — avoids API rate limits while scraping | none |
+```bash
+docker build -t skills-webmcp .
+docker run --rm -p 3000:3000 \
+  -e NODE_ENV=production \
+  -e ADMIN_TOKEN="$(openssl rand -hex 32)" \
+  skills-webmcp
+```
 
-> On first run the server scrapes all configured repositories and builds the on-disk content store. Subsequent starts hydrate instantly from the cache.
+### CLI
+
+```bash
+npm run build
+npx skills-webmcp serve
+npx skills-webmcp doctor
+npx skills-webmcp search "docker"
+npx skills-webmcp skill <skill-id>
+```
 
 ---
 
-## Using it as an MCP server
+## Connect an MCP client
 
-### Claude Desktop
+The MCP endpoint is a single URL: `http://localhost:3000/api/mcp`.
 
-Add to `claude_desktop_config.json`:
+**Claude Desktop / Cursor / VS Code / Windsurf** — use the Streamable HTTP
+transport. Ready-made snippets:
 
-```json
-{
-  "mcpServers": {
-    "skills-webmcp": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote-client", "http://localhost:3000/api/mcp/sse"]
-    }
-  }
-}
+```bash
+curl -s http://localhost:3000/api/mcp/configs | jq
 ```
 
-### Cursor / Windsurf
+Minimal client example:
 
-In **Settings → MCP Servers → Add**:
+```ts
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-- **Name:** `skills-webmcp`
-- **Type:** `sse`
-- **URL:** `http://localhost:3000/api/mcp/sse`
+const transport = new StreamableHTTPClientTransport(new URL('http://localhost:3000/api/mcp'));
+const client = new Client({ name: 'my-agent', version: '1.0.0' }, { capabilities: {} });
+await client.connect(transport);
 
-Pre-generated snippets for every supported client are available at `GET /api/mcp/configs`.
+const tools = await client.listTools();
+const result = await client.callTool({
+  name: 'search_agent_skills',
+  arguments: { query: 'docker' },
+});
+```
 
-### Core MCP tools
+The legacy HTTP+SSE endpoint (`/api/mcp/sse`) is kept for older clients but is
+not advertised as the primary transport.
+
+### MCP tools
 
 | Tool | Purpose |
-| :--- | :--- |
-| `search_agent_skills` | Search the catalog by keyword, category, or topic |
-| `get_skill_manual` | Load the full `SKILL.md` for a skill to follow its instructions |
-| `list_active_skills` | List connected repositories and pinned tools |
+| --- | --- |
+| `search_agent_skills` | Search by keyword/category; returns ids, descriptions, tags, quality scores |
+| `get_skill_manual` | Load the full `SKILL.md` markdown for one skill |
+| `list_active_skills` | List repositories, licenses and coverage |
+
+Resources are available too: `resources/list`, `resources/templates/list`
+(`skill://{repoId}/{skillId}`) and `resources/read`.
 
 ---
 
-## Using it via WebMCP (in-browser)
-
-Embed the polyfill, then use the standard API:
+## Use it from a browser (WebMCP)
 
 ```html
 <script src="http://localhost:3000/api/webmcp/script"></script>
+<script>
+  const tools = await document.modelContext.getTools();
+  const search = tools.find((tool) => tool.name === 'search_skills');
+
+  // executeTool resolves to a JSON string, per the WebMCP draft.
+  const json = await document.modelContext.executeTool(search, { keyword: 'three.js' });
+  const result = JSON.parse(json);
+</script>
 ```
 
-```javascript
-// Discover tools
-const tools = await document.modelContext.getTools();
+The runtime implements `registerTool(tool, { signal, exposedTo })`,
+`getTools({ fromOrigins })`, `executeTool(tool, args, { signal })`,
+`waitForToolsUntil(promise)`, `toolchange`/`toolactivated`/`toolcancel`, stale
+handle rejection, secure-context and `tools` permissions-policy checks, and the
+spec's error names. `navigator.modelContext` is a deprecated alias. Declarative
+`<form toolname>` tools are an opt-in Chrome-only extension, not part of the
+spec.
 
-// Run one
-const search = tools.find(t => t.name === 'search_skills');
-const result = await document.modelContext.executeTool(search, { keyword: 'three.js' });
-```
-
-`navigator.modelContext` and `callTool(name, args)` are kept as back-compat aliases. The self-discovery spec for LLMs lives at `GET /api/webmcp/intro`.
+See [docs/WEBMCP-CONFORMANCE.md](docs/WEBMCP-CONFORMANCE.md).
 
 ---
 
-## Security
-
-Every `SKILL.md` that enters the catalog is screened before it can be served to a model:
-
-1. **License allowlist** — repositories must use an approved open-source license (MIT, Apache-2.0, BSD, MPL-2.0, ISC, Unlicense).
-2. **Prompt-injection audit** — 8 pattern categories (instruction override, system-prompt leak, data exfiltration, dangerous commands, hidden content, social engineering, credential harvest, network beacon).
-3. **Quarantine** — flagged files are stored with a quarantine marker and excluded from search and `get_skill_manual`.
-
-The auditor is implemented in `server/skill-security-auditor.ts` (with a standalone PowerShell twin at `scripts/audit-skills.ps1`).
-
----
-
-## Deployment
-
-### Render
-
-The `render` branch ships a `render.yaml` blueprint. The public catalog is curated there — the "Connect GitHub Repo" button and the ingestion endpoint are disabled so visitors cannot add arbitrary repositories.
-
-- **Build:** `npm install && npm run build`
-- **Start:** `npm run start`
-
-### Vercel
-
-The `vercel` branch packages the server as a serverless function:
-
-- `server.ts` exports `createApp()` and only listens when not on Vercel.
-- `api/index.js` re-exports the bundled Express app.
-- `vercel.json` rewrites `/api/*`, `/llms.txt`, `/robots.txt`, `/webmcp.json`, and `/.well-known/*` to the handler.
-- A gzip **catalog snapshot** (`data/skills-snapshot.json.gz`) hydrates the registry on cold starts, so the demo responds instantly without scraping GitHub.
-
-Regenerate the snapshot after the catalog changes:
-
-```bash
-npm run snapshot
-```
-
----
-
-## API Reference
+## HTTP API
 
 | Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Health check |
-| `GET` | `/api/mcp` | MCP server discovery info |
-| `POST` | `/api/mcp` | MCP JSON-RPC 2.0 handler |
-| `GET` | `/api/mcp/sse` | MCP Server-Sent Events stream |
-| `GET` | `/api/mcp/tools` | List MCP tools |
-| `GET` | `/api/mcp/configs` | Client config snippets |
-| `GET` | `/api/skills` | List/search skills (paginated) |
-| `GET` | `/api/skills/repositories` | Connected repositories |
-| `GET` | `/api/skills/categories` | Category breakdown |
-| `POST` | `/api/skills/toggle-pin` | Pin/unpin a skill as a direct tool |
-| `POST` | `/api/skills/execute` | Execute a pinned tool action |
-| `POST` | `/api/skills/fetch-repo` | Connect a repository (disabled on public deploys) |
-| `GET` | `/api/sync-engine/status` | Background sync health & logs |
-| `GET` | `/api/webmcp/intro` | WebMCP self-discovery spec for LLMs |
-| `GET` | `/api/webmcp/tools` | WebMCP tool list |
-| `GET` | `/api/webmcp/script` | WebMCP client polyfill |
-| `POST` | `/api/webmcp/invoke` | WebMCP tool execution |
-| `GET` | `/llms.txt` | LLM-friendly usage guide |
+| --- | --- | --- |
+| `GET` | `/api/health` | Liveness |
+| `GET` | `/api/ready` | Readiness + catalog counts |
+| `GET` | `/api/catalog/stats` | Category, repository and license distribution |
+| `POST` | `/api/mcp` | MCP Streamable HTTP |
+| `GET` | `/api/mcp/sse` | Legacy SSE transport |
+| `GET` | `/api/mcp/configs` | Client configuration snippets |
+| `GET` | `/api/skills?search=&category=&page=&limit=` | Paginated catalog |
+| `GET` | `/api/skills/:id` | Skill metadata |
+| `GET` | `/api/skills/:id/raw` | `SKILL.md` with ETag |
+| `POST` | `/api/webmcp/invoke` | HTTP invocation of a WebMCP tool |
+| `GET` | `/api/webmcp/intro` | Self-discovery spec |
+| `GET` | `/api/webmcp/script` | Browser runtime |
+| `GET` | `/llms.txt` | LLM-oriented usage guide |
+| `GET` | `/openapi.json` | OpenAPI 3.1 |
+| `POST` | `/api/skills/fetch-repo` | Admin: ingest a repository |
+| `POST` | `/api/skills/toggle-pin` | Admin: pin a skill |
+
+Mutating routes require `Authorization: Bearer $ADMIN_TOKEN` in production.
+See [docs/SECURITY.md](docs/SECURITY.md).
 
 ---
 
-## Project Structure
+## Catalog pipeline
 
-```text
-server.ts                     Express app + all HTTP routes (createApp export)
-server/
-  skills-registry.ts          Skill catalog, search, MCP tool dispatch
-  github-scraper.ts           License audit + SHA-incremental scraping
-  background-sync-engine.ts   24h sync scheduler + cache/snapshot hydration
-  skill-content-store.ts      Permanent on-disk SKILL.md store (.skill-store/)
-  skill-security-auditor.ts   Prompt-injection screening
-  webmcp-engine.ts            WebMCP polyfill + intro spec
-  mcp-server.ts               MCP JSON-RPC engine
-src/                          React 19 dashboard (Vite + Tailwind)
-scripts/
-  generate-snapshot.mjs       Build the serverless catalog snapshot
-  audit-skills.ps1            Standalone security auditor
-data/
-  skills-snapshot.json.gz     Bundled catalog snapshot for cold starts
+1. **Discover** repositories and verify an SPDX license against a strict
+   allowlist (`ALLOW_UNLICENSED=false` by default).
+2. **Scrape** `SKILL.md` files from `raw.githubusercontent.com`, incrementally by
+   blob SHA; unchanged files skip re-download.
+3. **Audit** every file for prompt injection, exfiltration, destructive
+   commands, hidden content, obfuscation and credential harvesting. Verdict =
+   severity + 0–100 score; high/critical is quarantined.
+4. **Normalize** category (a fixed taxonomy, not folder names), slug, word
+   count, content hash, license and quality score.
+5. **Deduplicate** by content hash and by name+description, preferring official
+   repositories, higher quality and longer content. Pinned skills are never
+   dropped.
+6. **Serve** through a BM25-style search index with typo tolerance, synonyms,
+   acronyms and per-repo diversification.
+
+The bundled gzip snapshot makes cold starts instant. Refresh it with
+`npm run snapshot`.
+
+More: [docs/CATALOG.md](docs/CATALOG.md).
+
+---
+
+## Configuration
+
+Copy `.env.example` to `.env`. The most important variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ADMIN_TOKEN` | unset | Required for writes in production |
+| `GITHUB_TOKEN` | unset | Raises GitHub API limits during sync |
+| `MCP_ALLOWED_ORIGINS` | `APP_URL` | Browser origins allowed to POST to `/api/mcp` |
+| `ALLOW_UNLICENSED` | `false` | Allow repos without SPDX metadata |
+| `ENABLE_GITHUB_INGEST` | `true` | Set `false` to freeze a public catalog |
+| `RATE_LIMIT_PER_MINUTE` | `240` | Per-IP refill rate (`0` disables) |
+| `LOG_LEVEL` | `info` | Structured JSON logs |
+
+Full table: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+---
+
+## Development
+
+```bash
+npm run dev        # Express + Vite, hot reload
+npm run typecheck  # tsc --noEmit
+npm test           # Vitest unit + integration tests
+npm run build      # Vite client + bundled Express server
+npm start          # run dist/server.cjs
 ```
 
+CI: the GitHub Actions template is `docs/ci/github-actions.yml`. Copy it to
+`.github/workflows/ci.yml` and push with a token that has the `workflow` scope
+(`gh auth refresh -s workflow`). It typechecks, runs the 145 tests, builds and
+smoke-tests the bundled server.
+
+Project layout:
+
+```text
+server.ts                 Entrypoint (starts the server)
+server/app.ts             createApp(): middleware + all routes
+server/config.ts          Env schema + redacted config
+server/mcp-server.ts      MCP 2025-11-25 JSON-RPC engine
+server/mcp/               Streamable HTTP transport + session store
+server/webmcp/            WebMCP browser runtime + schema validation
+server/catalog/           License policy + normalization/dedupe/quality
+server/skills-registry.ts Catalog, search index, tool dispatch
+server/github-scraper.ts  License audit + SHA-incremental scraping
+server/skill-security-auditor.ts  Severity-scored content audit
+src/                      React dashboard
+tests/                    Vitest + supertest
+docs/                     Research, security, deployment, conformance
+```
+
+Research that drove the upgrade: [docs/RESEARCH-2026.md](docs/RESEARCH-2026.md).
+
 ---
+
+## Limits and roadmap
+
+- In-memory MCP sessions and rate-limit buckets are per instance; move them to a
+  shared store before horizontal scaling.
+- No OAuth on the MCP endpoint (loopback/local use, or put it behind your own
+  gateway).
+- Cross-origin WebMCP propagation is implemented as spec-shaped metadata
+  (`exposedTo` / `fromOrigins`); real cross-frame propagation needs the browser's
+  native implementation.
+- Task-augmented MCP calls (`tasks/*`, experimental in 2025-11-25) are not
+  implemented.
 
 ## License
 

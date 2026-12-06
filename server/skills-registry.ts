@@ -1,6 +1,8 @@
 import yaml from 'yaml';
 import { AgentSkill, SkillRepository, SkillTool, MCPToolDefinition } from '../src/types.js';
-import { auditSkillContent } from './skill-security-auditor.js';
+import { auditSkillContent, shouldQuarantine } from './skill-security-auditor.js';
+import { normalizeCatalog as normalizeCatalogData } from './catalog/normalizer.js';
+import { evaluateLicense } from './catalog/license-policy.js';
 
 // Precomputed per-skill search index — avoids re-splitting text on every query.
 interface SkillSearchIndex {
@@ -1410,12 +1412,58 @@ export class SkillsRegistry {
     return Array.from(this.repositories.values());
   }
 
+  /** Skills that may be served to agents (quarantined files are excluded). */
   public getSkills(): AgentSkill[] {
+    return Array.from(this.skills.values()).filter((skill) => !skill.quarantined);
+  }
+
+  /** Every skill, including quarantined ones, for stats and persistence. */
+  public getAllSkills(): AgentSkill[] {
     return Array.from(this.skills.values());
   }
 
+  /** Catalog aggregates used by /api/catalog/stats and readiness checks. */
+  public getStats() {
+    const skills = this.getAllSkills();
+    const byCategory: Record<string, number> = {};
+    const byRepository: Record<string, number> = {};
+    const byLicense: Record<string, number> = {};
+    let quarantined = 0;
+    let qualitySum = 0;
+    let qualityCount = 0;
+    let pinned = 0;
+    let totalWords = 0;
+
+    for (const skill of skills) {
+      byCategory[skill.category] = (byCategory[skill.category] || 0) + 1;
+      byRepository[skill.repoId] = (byRepository[skill.repoId] || 0) + 1;
+      const license = skill.license || 'unknown';
+      byLicense[license] = (byLicense[license] || 0) + 1;
+      if (skill.quarantined) quarantined += 1;
+      if (typeof skill.qualityScore === 'number') {
+        qualitySum += skill.qualityScore;
+        qualityCount += 1;
+      }
+      if (skill.isPinnedDirectTool) pinned += 1;
+      totalWords += skill.wordCount || 0;
+    }
+
+    return {
+      totalSkills: skills.length,
+      totalRepositories: this.repositories.size,
+      quarantined,
+      pinned,
+      totalWords,
+      averageQuality: qualityCount > 0 ? Math.round((qualitySum / qualityCount) * 10) / 10 : null,
+      byCategory,
+      byRepository,
+      byLicense,
+    };
+  }
+
   public getSkillById(id: string): AgentSkill | undefined {
-    return this.skills.get(id);
+    const skill = this.skills.get(id);
+    return skill && !skill.quarantined ? skill : undefined;
   }
 
   // Returns the new pinned state, or null if the skill doesn't exist.
@@ -1455,21 +1503,23 @@ export class SkillsRegistry {
       // 1b. License check — same allowlist as the background scraper.
       // Repos without an approved open-source license are rejected up front.
       const spdxId = repoData.license?.spdx_id || null;
-      const validLicenses = ['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'MPL-2.0', 'ISC', 'Unlicense'];
-      const licenseOk = !spdxId || spdxId === 'NOASSERTION' || validLicenses.includes(spdxId);
-      if (!licenseOk) {
+      const verdict = evaluateLicense(spdxId, {
+        allowUnlicensed: process.env.ALLOW_UNLICENSED === 'true',
+      });
+      if (!verdict.eligible) {
         return {
           success: false,
           repository: {
             id: repoId, name: repo, owner, repo, branch,
-            description: `Ineligible license: ${spdxId}`,
+            description: `Ineligible license: ${spdxId || 'none'}`,
             url: `https://github.com/${owner}/${repo}`,
             skillCount: 0, status: 'error', customRepo: true,
-            license: spdxId, isEligibleOpenSource: false,
-            auditNotes: `Rejected: license ${spdxId} is not in the open-source allowlist (${validLicenses.join(', ')}).`
+            license: verdict.spdx || spdxId || 'None', licenseSpdx: verdict.spdx,
+            isEligibleOpenSource: false,
+            auditNotes: verdict.reason,
           },
           skillsCount: 0,
-          message: `Rejected ${owner}/${repo}: license "${spdxId}" is not in the approved open-source allowlist.`
+          message: `Rejected ${owner}/${repo}: ${verdict.reason}`,
         };
       }
 
@@ -1505,14 +1555,21 @@ export class SkillsRegistry {
             if (rawRes.ok) {
               const content = await rawRes.text();
               const audit = auditSkillContent(content);
-              if (audit.flagged) {
+              if (shouldQuarantine(audit)) {
                 const cats = audit.hits.map(h => h.category).join(', ');
                 quarantinedCount++;
-                console.warn(`[security] QUARANTINED ${owner}/${repo}/${file.path} (add-repo) — prompt-injection patterns: ${cats}`);
-                continue; // do NOT register flagged files
+                console.warn(`[security] QUARANTINED ${owner}/${repo}/${file.path} (add-repo) — ${audit.severity} risk ${audit.score}/100: ${cats}`);
+                continue; // do NOT register quarantined files
               }
               const skillName = file.path.split('/').slice(-2)[0] || `${repo}-skill`;
               const parsed = this.parseSkillMarkdown(content, `${repoId}-${skillName}`, `${owner}/${repo}`, repoId, file.path);
+              parsed.audit = {
+                flagged: audit.flagged,
+                severity: audit.severity,
+                score: audit.score,
+                hits: audit.hits,
+                auditedAt: new Date().toISOString(),
+              };
               parsedSkills.push(parsed);
               this.skills.set(parsed.id, parsed);
             }
@@ -1534,9 +1591,9 @@ export class SkillsRegistry {
           description: repoData.description || `Specialized skill tools extracted from GitHub repo ${owner}/${repo}`,
           version: '1.0.0',
           author: owner,
-          tags: repoData.topics || ['github-tool', 'agent-skill'],
+          tags: [...(repoData.topics || []), 'github-tool', 'agent-skill', 'fallback', 'no-skill-md'],
           readmeContent: `# ${repoData.name}\n\n${repoData.description || 'Imported from GitHub'}\n\nHomepage: ${repoData.html_url}`,
-          frontmatter: { name: repoData.name, owner },
+          frontmatter: { name: repoData.name, owner, fallback: true },
           isPinnedDirectTool: false,
           compatibility: ['claude', 'gemini', 'ollama', 'lm-studio', 'openai'],
           pathInRepo: 'README.md',
@@ -1675,41 +1732,96 @@ export class SkillsRegistry {
   }
 
   // MCP tools: SKILL.md loader model — search + load instructions, no server execution.
+  // Shapes follow MCP 2025-11-25: title, inputSchema root type object, outputSchema,
+  // and annotations (readOnlyHint only; the rest are server-level hints).
   public getMCPToolDefinitions(_mode: 'progressive' | 'direct' = 'progressive'): MCPToolDefinition[] {
     return [
       {
         name: 'search_agent_skills',
-        description: 'Search GitHub-scraped SKILL.md instruction files by topic, keyword, or category. Returns matching skills with id, name, description, and tags. Use get_skill_manual next to load the full SKILL.md markdown and follow its instructions yourself.',
+        title: 'Search agent skills',
+        description: 'Search GitHub-scraped SKILL.md instruction files by topic, keyword, or category. Returns matching skills with id, name, description, tags and a quality score. Use get_skill_manual next to load the full SKILL.md markdown and follow its instructions yourself.',
         inputSchema: {
           type: 'object',
           properties: {
-            query: { type: 'string', description: 'Search term, e.g., "unlazy", "code review", "security audit", "docker"' },
-            category: { type: 'string', description: 'Optional category filter' },
-            limit: { type: 'number', description: 'Max results (default 5)' }
+            query: { type: 'string', description: 'Search term, e.g., "unlazy", "code review", "security audit", "docker"', minLength: 1, maxLength: 200 },
+            category: { type: 'string', description: 'Optional category filter, e.g., "DevOps & Cloud"' },
+            limit: { type: 'integer', description: 'Max results (default 5, max 25)', minimum: 1, maximum: 25, default: 5 }
           },
-          required: ['query']
-        }
+          required: ['query'],
+          additionalProperties: false
+        },
+        outputSchema: {
+          type: 'object',
+          properties: {
+            query: { type: 'string' },
+            count: { type: 'integer' },
+            skills: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  name: { type: 'string' },
+                  repo: { type: 'string' },
+                  category: { type: 'string' },
+                  description: { type: 'string' },
+                  tags: { type: 'array', items: { type: 'string' } },
+                  qualityScore: { type: ['number', 'null'] }
+                },
+                additionalProperties: true
+              }
+            }
+          },
+          required: ['query', 'count', 'skills']
+        },
+        annotations: { title: 'Search agent skills', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
       },
       {
         name: 'get_skill_manual',
+        title: 'Get skill manual',
         description: 'Load the full SKILL.md markdown for a skill by id or name. Returns the complete instruction file (YAML frontmatter + markdown body) for the LLM to read and follow itself. No server execution — you execute the skill by following its instructions.',
         inputSchema: {
           type: 'object',
           properties: {
-            skillIdOrName: { type: 'string', description: 'The skill id or name, e.g., "skill-git-master" or "git-master"' }
+            skillIdOrName: { type: 'string', description: 'The skill id or name, e.g., "skill-git-master" or "git-master"', minLength: 1, maxLength: 200 }
           },
-          required: ['skillIdOrName']
-        }
+          required: ['skillIdOrName'],
+          additionalProperties: false
+        },
+        outputSchema: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            name: { type: 'string' },
+            repo: { type: 'string' },
+            category: { type: 'string' },
+            documentation: { type: 'string' },
+            pathInRepo: { type: 'string' }
+          },
+          additionalProperties: true
+        },
+        annotations: { title: 'Get skill manual', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
       },
       {
         name: 'list_active_skills',
-        description: 'List all connected GitHub repositories and available SKILL.md files. Returns repo metadata and skill counts.',
+        title: 'List active skills',
+        description: 'List connected GitHub repositories, their licenses, and available SKILL.md counts. Use this to understand catalog coverage before searching.',
         inputSchema: {
           type: 'object',
           properties: {
-            includeDetails: { type: 'boolean', description: 'Whether to include full skill metadata' }
-          }
-        }
+            includeDetails: { type: 'boolean', description: 'Include per-repository skill counts and audit notes', default: false }
+          },
+          additionalProperties: false
+        },
+        outputSchema: {
+          type: 'object',
+          properties: {
+            repositories: { type: 'array', items: { type: 'object', additionalProperties: true } },
+            totalSkills: { type: 'integer' }
+          },
+          required: ['repositories', 'totalSkills']
+        },
+        annotations: { title: 'List active skills', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
       }
     ];
   }
@@ -1784,6 +1896,7 @@ export class SkillsRegistry {
     if (this.dfCache && this.dfCacheSize === this.skills.size) return this.dfCache;
     const df = new Map<string, number>();
     for (const skill of this.skills.values()) {
+      if (skill.quarantined) continue;
       const text = [
         skill.name, skill.description, skill.category,
         ...skill.tags,
@@ -1867,6 +1980,7 @@ export class SkillsRegistry {
     }
     const index = new Map<string, Set<string>>();
     for (const skill of this.skills.values()) {
+      if (skill.quarantined) continue;
       const idx = this.getSkillIndex(skill);
       const words = new Set<string>([
         ...idx.nameWords, ...idx.tagsWords, ...idx.descWords,
@@ -2210,7 +2324,7 @@ export class SkillsRegistry {
     const cleanCategory = (category || '').trim().toLowerCase();
 
     if (!(query || '').trim() && (!cleanCategory || cleanCategory === 'all')) {
-      return Array.from(this.skills.values()).slice(0, limit);
+      return this.getSkills().slice(0, limit);
     }
 
     const prep = this.prepareQuery(query);
@@ -2224,11 +2338,11 @@ export class SkillsRegistry {
       console.log(`[search] no index match: query="${cleanQuery}" — returning empty`);
       return [];
     } else if (candidates === 'ALL') {
-      skillsToScore = Array.from(this.skills.values());
+      skillsToScore = this.getSkills();
     } else {
       skillsToScore = Array.from(candidates)
         .map(id => this.skills.get(id))
-        .filter((s): s is AgentSkill => !!s);
+        .filter((skill): skill is AgentSkill => Boolean(skill) && !skill!.quarantined);
     }
 
     const scored = skillsToScore.map(skill => {
@@ -2284,7 +2398,7 @@ export class SkillsRegistry {
   public debugSearch(query: string, category?: string, limit: number = 15) {
     const cleanCategory = (category || '').trim().toLowerCase();
     const prep = this.prepareQuery(query);
-    const scored = Array.from(this.skills.values()).map(skill => {
+    const scored = this.getSkills().map(skill => {
       const { score, breakdown } = this.scoreSkill(skill, prep, cleanCategory);
       return {
         name: skill.name,
@@ -2333,6 +2447,7 @@ export class SkillsRegistry {
           success: true,
           result: {
             query: q,
+            count: 0,
             matchedSkillsCount: 0,
             skills: [],
             warning: `No good match for "${q}" — try broader terms (e.g., "ranking algorithm" → "ranking" or "algorithm") or browse all via GET /api/skills?search=${encodeURIComponent(q)}`,
@@ -2346,6 +2461,7 @@ export class SkillsRegistry {
         success: true,
         result: {
           query: q,
+          count: results.length,
           matchedSkillsCount: results.length,
           skills: results,
           tip: 'Compare name/description/preview to pick 1-2 best matches, then call get_skill_manual with skillIdOrName to load the full SKILL.md for only those. Do NOT load all.'
@@ -2365,7 +2481,7 @@ export class SkillsRegistry {
       }
       // Exact id match, or exact/case-insensitive name match. Avoid loose substring matching
       // (name.includes) which could return the wrong skill for short/ambiguous names.
-      const skill = Array.from(this.skills.values()).find(s =>
+      const skill = this.getSkills().find(s =>
         s.id.toLowerCase() === target ||
         s.name.toLowerCase() === target ||
         (s.frontmatter?.name && s.frontmatter.name.toLowerCase() === target)
@@ -2396,18 +2512,28 @@ export class SkillsRegistry {
     if (toolName === 'list_active_skills') {
       return {
         success: true,
-        result: {
-          connectedRepos: Array.from(this.repositories.values()).map(r => ({
+        result: (() => {
+          const repositories = Array.from(this.repositories.values()).map(r => ({
+            id: r.id,
             name: r.name,
             ownerRepo: `${r.owner}/${r.repo}`,
             status: r.status,
-            skillCount: r.skillCount
-          })),
-          totalSkillsCount: this.skills.size,
-          pinnedDirectSkills: Array.from(this.skills.values())
-            .filter(s => s.isPinnedDirectTool)
-            .map(s => ({ id: s.id, name: s.name, tools: s.tools.map(t => t.name) }))
-        }
+            license: r.licenseSpdx || r.license || null,
+            isEligibleOpenSource: r.isEligibleOpenSource ?? null,
+            skillCount: r.skillCount,
+          }));
+          const totalSkills = this.getSkills().length;
+          return {
+            repositories,
+            // Back-compat aliases for older clients.
+            connectedRepos: repositories,
+            totalSkills,
+            totalSkillsCount: totalSkills,
+            pinnedDirectSkills: Array.from(this.skills.values())
+              .filter(s => s.isPinnedDirectTool && !s.quarantined)
+              .map(s => ({ id: s.id, name: s.name, tools: s.tools.map(t => t.name) })),
+          };
+        })()
       };
     }
 
@@ -2427,6 +2553,7 @@ export class SkillsRegistry {
     let matchedTool: SkillTool | undefined;
 
     for (const s of this.skills.values()) {
+      if (s.quarantined) continue;
       const t = s.tools.find(tool => tool.name === toolName);
       if (t) {
         matchedSkill = s;
@@ -2503,6 +2630,40 @@ export class SkillsRegistry {
     return removed;
   }
 
+  /**
+   * Normalize, dedupe and quality-score the whole catalog in place.
+   * Called after cache hydration and after each sync so runtime data matches
+   * the documented taxonomy, license policy and quality scale.
+   */
+  public normalizeAll(opts: { allowUnlicensed?: boolean; dropEmptyFallbacks?: boolean } = {}) {
+    const before = this.skills.size;
+    const result = normalizeCatalogData(this.getAllSkills(), this.getRepositories(), {
+      allowUnlicensed: opts.allowUnlicensed ?? process.env.ALLOW_UNLICENSED === 'true',
+      dropEmptyFallbacks: opts.dropEmptyFallbacks ?? true,
+      now: new Date().toISOString(),
+    });
+
+    this.skills = new Map(result.skills.map((skill) => [skill.id, skill]));
+    this.repositories = new Map(result.repositories.map((repo) => [repo.id, repo]));
+    this.pinnedSkills = new Set(
+      result.skills.filter((skill) => skill.isPinnedDirectTool).map((skill) => skill.id),
+    );
+
+    // Search caches are derived from skill metadata; rebuild lazily.
+    this.dfCache = null;
+    this.dfCacheSize = -1;
+    this.skillIndexCache.clear();
+    this.skillIndexCacheSize = -1;
+    this.invertedIndex = null;
+    this.invertedVocab = [];
+    this.invertedVocabByLength = new Map();
+    this.invertedIndexSize = -1;
+    this.vocabSetCache = null;
+    this.vocabSetCacheSize = -1;
+
+    return { ...result.stats, before, after: this.skills.size };
+  }
+
   // ---- Disk cache: avoid re-scraping 2850 skills on every restart ----
   public serializeForCache(): { repositories: SkillRepository[]; skills: AgentSkill[] } {
     return {
@@ -2531,6 +2692,18 @@ export class SkillsRegistry {
     this.invertedIndexSize = -1;
     this.vocabSetCache = null;
     this.vocabSetCacheSize = -1;
+
+    // Normalize the hydrated catalog so old snapshots get the current
+    // taxonomy, dedupe, license verdicts and quality scores on boot.
+    if (loaded > 0) {
+      const stats = this.normalizeAll({
+        allowUnlicensed: process.env.ALLOW_UNLICENSED === 'true',
+      });
+      console.log(
+        `[catalog] normalized ${stats.before} -> ${stats.after} skills (${stats.duplicatesRemoved} duplicates, ${stats.emptyRemoved} empty, ${stats.quarantined} quarantined)`,
+      );
+      return stats.after;
+    }
     return loaded;
   }
 }

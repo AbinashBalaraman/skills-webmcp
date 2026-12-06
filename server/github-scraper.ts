@@ -1,6 +1,7 @@
 import { AgentSkill, SkillTool } from '../src/types.js';
 import { skillContentStore } from './skill-content-store.js';
-import { auditSkillContent } from './skill-security-auditor.js';
+import { auditSkillContent, shouldQuarantine } from './skill-security-auditor.js';
+import { evaluateLicense } from './catalog/license-policy.js';
 
 const GITHUB_API_BASE = 'https://api.github.com';
 
@@ -20,6 +21,9 @@ export class GitHubSkillScraper {
   public async auditRepository(owner: string, repo: string): Promise<{
     isValid: boolean;
     license: string | null;
+    licenseSpdx: string | null;
+    licenseReason: string;
+    requiresAttribution: boolean;
     stars: number;
     description: string;
     error?: string;
@@ -34,7 +38,7 @@ export class GitHubSkillScraper {
       });
 
       if (response.status === 404) {
-        return { isValid: false, license: null, stars: 0, description: '', error: 'Repository not found (404)' };
+        return { isValid: false, license: null, licenseSpdx: null, licenseReason: 'Repository not found (404)', requiresAttribution: false, stars: 0, description: '', error: 'Repository not found (404)' };
       }
 
       if (!response.ok) {
@@ -48,29 +52,34 @@ export class GitHubSkillScraper {
       const description = data.description || '';
       const defaultBranch = data.default_branch || 'main';
 
-      // Strict open-source license check
-      const validLicenses = ['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'MPL-2.0', 'ISC', 'Unlicense'];
-      // Allow NOASSERTION/None for known public repos — they're public, just missing SPDX metadata.
-      // The scraper only reads SKILL.md markdown, not executable code, so this is safe.
-      const allowNoAssertion = true;
-      let isEligible = false;
-
-      if (spdxId && validLicenses.includes(spdxId)) {
-        isEligible = true;
-      } else if ((!spdxId || spdxId === 'NOASSERTION') && allowNoAssertion) {
-        isEligible = true;
-      }
+      // Strict SPDX policy: missing/unknown licenses and copyleft are rejected
+      // unless ALLOW_UNLICENSED=true is set for a private catalog.
+      const verdict = evaluateLicense(spdxId, {
+        allowUnlicensed: process.env.ALLOW_UNLICENSED === 'true',
+      });
 
       return {
-        isValid: isEligible,
-        license: spdxId || 'None/Private',
+        isValid: verdict.eligible,
+        license: verdict.spdx || spdxId || 'None/Private',
+        licenseSpdx: verdict.spdx,
+        licenseReason: verdict.reason,
+        requiresAttribution: verdict.requiresAttribution,
         stars,
         description,
         defaultBranch,
-        error: isEligible ? undefined : `Ineligible license: ${spdxId || 'None'}. Must be MIT, Apache-2.0, etc.`
+        error: verdict.eligible ? undefined : verdict.reason,
       };
     } catch (error: any) {
-      return { isValid: false, license: null, stars: 0, description: '', error: error.message };
+      return {
+        isValid: false,
+        license: null,
+        licenseSpdx: null,
+        licenseReason: error.message,
+        requiresAttribution: false,
+        stars: 0,
+        description: '',
+        error: error.message,
+      };
     }
   }
 
@@ -118,13 +127,22 @@ export class GitHubSkillScraper {
               const rawContent = await contentRes.text();
               // Security audit BEFORE the content can enter the registry.
               const audit = auditSkillContent(rawContent);
-              if (audit.flagged) {
+              if (shouldQuarantine(audit)) {
                 const cats = audit.hits.map(h => h.category).join(', ');
-                console.warn(`[security] QUARANTINED ${owner}/${repo}/${file.path} — prompt-injection patterns: ${cats}`);
+                console.warn(`[security] QUARANTINED ${owner}/${repo}/${file.path} — ${audit.severity} risk ${audit.score}/100: ${cats}`);
                 return null;
               }
               const parsed = this.parseSkillContent(rawContent, file.path, `${owner}/${repo}`, repoId);
-              if (parsed) return parsed;
+              if (parsed) {
+                parsed.audit = {
+                  flagged: audit.flagged,
+                  severity: audit.severity,
+                  score: audit.score,
+                  hits: audit.hits,
+                  auditedAt: new Date().toISOString(),
+                };
+                return parsed;
+              }
             }
           } catch {}
           return null;
@@ -250,15 +268,25 @@ export class GitHubSkillScraper {
               // Security audit BEFORE persisting/serving. Flagged files are stored
               // with a quarantine marker so unchanged SHAs skip re-audit next sync.
               const audit = auditSkillContent(rawContent);
-              if (audit.flagged) {
+              if (shouldQuarantine(audit)) {
                 const cats = audit.hits.map(h => h.category).join(', ');
-                skillContentStore.write(repoId, file.path, file.sha, rawContent, { reason: cats });
-                console.warn(`[security] QUARANTINED ${owner}/${repo}/${file.path} — prompt-injection patterns: ${cats}`);
+                skillContentStore.write(repoId, file.path, file.sha, rawContent, { reason: `${audit.severity}:${cats}` });
+                console.warn(`[security] QUARANTINED ${owner}/${repo}/${file.path} — ${audit.severity} risk ${audit.score}/100: ${cats}`);
                 return null;
               }
               skillContentStore.write(repoId, file.path, file.sha, rawContent);
               fetched++;
-              return this.parseSkillContent(rawContent, file.path, `${owner}/${repo}`, repoId);
+              const parsed = this.parseSkillContent(rawContent, file.path, `${owner}/${repo}`, repoId);
+              if (parsed) {
+                parsed.audit = {
+                  flagged: audit.flagged,
+                  severity: audit.severity,
+                  score: audit.score,
+                  hits: audit.hits,
+                  auditedAt: new Date().toISOString(),
+                };
+              }
+              return parsed;
             }
           } catch {}
           return null;

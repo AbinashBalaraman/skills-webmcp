@@ -24,7 +24,7 @@ export class BackgroundSyncEngine {
   private isRunning: boolean = false;
   private lastRunAt: string | null = null;
   private nextScheduledRunAt: string | null = null;
-  private intervalMs: number = 24 * 60 * 60 * 1000; // Daily: 24 hours
+  private intervalMs: number = Math.max(1, Number(process.env.SYNC_INTERVAL_HOURS) || 24) * 60 * 60 * 1000;
   private auditLogs: SyncEngineStatus['recentAuditLogs'] = [];
   private cacheFresh: boolean = false;
 
@@ -101,6 +101,14 @@ export class BackgroundSyncEngine {
     return BackgroundSyncEngine.instance;
   }
 
+  /** Stop the recurring sync timer (used by graceful shutdown and tests). */
+  public stopScheduledSync(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
   public startScheduledSync() {
     if (this.timer) {
       clearInterval(this.timer);
@@ -154,7 +162,8 @@ export class BackgroundSyncEngine {
           repo.status = 'error';
           repo.isEligibleOpenSource = false;
           repo.license = auditResult.license || 'Unknown';
-          repo.auditNotes = auditResult.error || 'Failed open-source compliance check.';
+          repo.licenseSpdx = auditResult.licenseSpdx;
+          repo.auditNotes = auditResult.error || auditResult.licenseReason || 'Failed open-source compliance check.';
           this.registry.updateRepository(repo);
           continue;
         }
@@ -163,9 +172,11 @@ export class BackgroundSyncEngine {
         repo.status = 'synced';
         repo.isEligibleOpenSource = true;
         repo.license = auditResult.license ?? undefined;
+        repo.licenseSpdx = auditResult.licenseSpdx;
+        repo.licenseVerifiedAt = new Date().toISOString();
         repo.stars = auditResult.stars;
         if (auditResult.description) repo.description = auditResult.description;
-        repo.auditNotes = 'Verified permissible open-source license. Safe for commercial and research tool execution.';
+        repo.auditNotes = `${auditResult.licenseReason}${auditResult.requiresAttribution ? ' Attribution required.' : ''}`;
         
         this.logAudit(`${repo.owner}/${repo.repo}`, 'licensed_ok', `License verified (${auditResult.license}). Scraping latest skills (incremental)...`);
 
@@ -197,6 +208,20 @@ export class BackgroundSyncEngine {
         repo.status = 'error';
         this.registry.updateRepository(repo);
       }
+    }
+
+    // Normalize + dedupe the freshly scraped catalog before persisting.
+    try {
+      const stats = this.registry.normalizeAll({
+        allowUnlicensed: process.env.ALLOW_UNLICENSED === 'true',
+      });
+      this.logAudit(
+        'system',
+        'verified',
+        `Catalog normalized: ${stats.before} -> ${stats.after} skills (${stats.duplicatesRemoved} duplicates, ${stats.emptyRemoved} empty, ${stats.quarantined} quarantined, avg quality ${stats.avgQuality}).`,
+      );
+    } catch (error: any) {
+      this.logAudit('system', 'skipped', `Catalog normalization failed: ${error?.message || error}`);
     }
 
     this.logAudit('system', 'verified', `Daily audit complete. Scraped ${totalSkillsAudited} skills from ${compliantReposCount} compliant repos.`);
@@ -238,7 +263,7 @@ export class BackgroundSyncEngine {
       isRunning: this.isRunning,
       lastRunAt: this.lastRunAt,
       nextScheduledRunAt: this.nextScheduledRunAt,
-      intervalHours: 24,
+      intervalHours: Math.round(this.intervalMs / (60 * 60 * 1000)),
       totalSkillsAudited: this.registry.getSkills().length,
       openSourceLicensesVerified: compliantRepos.length,
       flaggedOrRemovedCount: flagged,

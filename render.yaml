@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: skills-webmcp
+    runtime: docker
+    plan: free
+    region: oregon
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: MCP_ALLOWED_ORIGINS
+        sync: false
+      - key: ALLOW_UNLICENSED
+        value: "false"
+      - key: ENABLE_GITHUB_INGEST
+        value: "false"

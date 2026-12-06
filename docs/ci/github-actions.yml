@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main, feat/v2]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit + integration tests
+        run: npm test
+      - name: Build
+        run: npm run build
+        env:
+          NODE_ENV: production
+      - name: Smoke test built server
+        run: |
+          PORT=3111 NODE_ENV=production node dist/server.cjs &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3111/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3111/api/health
+          curl -fsS http://127.0.0.1:3111/api/ready
+          kill $SERVER_PID
