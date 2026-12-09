@@ -56,7 +56,7 @@ export const LiveMCPInspector: React.FC<LiveMCPInspectorProps> = ({
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
             </h2>
             <p className="text-xs text-slate-400">
-              Live inspection of client connections, tool calls, and model context queries.
+              Method, event type and duration only. The inspector does not retain request bodies, manuals or client addresses.
             </p>
           </div>
         </div>
@@ -119,7 +119,7 @@ export const LiveMCPInspector: React.FC<LiveMCPInspectorProps> = ({
                 <th className="p-3.5">Time</th>
                 <th className="p-3.5">Type</th>
                 <th className="p-3.5">Method</th>
-                <th className="p-3.5">Payload Summary</th>
+                <th className="p-3.5">Event Summary</th>
                 <th className="p-3.5">Duration</th>
                 <th className="p-3.5 text-right">Action</th>
               </tr>
@@ -171,7 +171,7 @@ export const LiveMCPInspector: React.FC<LiveMCPInspectorProps> = ({
               {filteredLogs.length === 0 && (
                 <tr>
                   <td colSpan={6} className="p-12 text-center text-slate-500 font-sans">
-                    No JSON-RPC transactions recorded yet. Send requests via the Local LLM Console or MCP Sandbox to view live packets.
+                    No JSON-RPC transactions recorded yet. Send requests via the Local LLM Console or MCP Sandbox to view event metadata.
                   </td>
                 </tr>
               )}
@@ -188,7 +188,7 @@ export const LiveMCPInspector: React.FC<LiveMCPInspectorProps> = ({
               <div className="flex items-center gap-2">
                 <Terminal className="w-5 h-5 text-indigo-400" />
                 <h3 className="font-bold text-white text-base">
-                  JSON-RPC Packet: <span className="font-mono text-indigo-300">{selectedLog.method}</span>
+                  Protocol event: <span className="font-mono text-indigo-300">{selectedLog.method}</span>
                 </h3>
               </div>
               <button onClick={() => setSelectedLog(null)} className="text-slate-400 hover:text-slate-200">
@@ -211,7 +211,7 @@ export const LiveMCPInspector: React.FC<LiveMCPInspectorProps> = ({
                 className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? 'Copied Packet!' : 'Copy Raw JSON'}
+                {copied ? 'Copied event!' : 'Copy event metadata'}
               </button>
 
               <button

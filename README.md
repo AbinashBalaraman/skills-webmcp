@@ -1,23 +1,23 @@
 # SkillsWebMcp
 
-**A production WebMCP & Model Context Protocol bridge for developer agent skills.**
+**A searchable skill catalog with WebMCP and Model Context Protocol interfaces.**
 
 SkillsWebMcp indexes thousands of open-source `SKILL.md` instruction files from curated GitHub repositories and exposes them to AI agents through two standards at once:
 
 - **WebMCP** — the in-browser tool-calling API (`document.modelContext`) for browser agents and extensions.
 - **Model Context Protocol (MCP)** — a JSON-RPC 2.0 server for desktop clients and IDEs (Claude Desktop, Cursor, Windsurf, VS Code Copilot, Gemini CLI).
 
-Skills are markdown instruction files. An agent discovers them via search, loads the full `SKILL.md`, and follows the instructions itself — the server never executes skill code.
+A skill manual is third-party text, not authorization to act. Search returns catalog entries; reading a manual does not install or run it.
 
 ---
 
 ## Highlights
 
-- **~5,000 curated skills** from 22 license-verified repositories (Anthropic, VoltAgent, Composio, Mindrally, omer-metin, RobLe3, and more), covering 3D/graphics, security, cloud, databases, Git, and full-stack specializations.
-- **Spec-compliant WebMCP** — `document.modelContext.registerTool / getTools / executeTool`, `toolchange` events, abort-to-unregister, and declarative `<form toolname>` tools.
+- **License-aware catalog** — the registry admits 3,965 records from the bundled snapshot. Five of the 22 sources have missing or unrecognized repository license identifiers, so their 1,021 records are withheld. Counts are catalog entries, not individually reviewed skills.
+- **WebMCP integration** — `document.modelContext.registerTool / getTools / executeTool`, `toolchange` events, abort-to-unregister, and declarative `<form toolname>` tools.
 - **Security pipeline** — every ingested `SKILL.md` passes an 8-category prompt-injection audit; flagged files are quarantined and never served. Repos must pass an open-source license allowlist.
 - **Incremental sync + permanent store** — raw `SKILL.md` files are persisted on disk keyed by GitHub blob SHA; syncs re-download only changed files.
-- **Instant serverless cold starts** — a gzip catalog snapshot hydrates ~5,000 skills in milliseconds on Vercel instead of re-scraping GitHub.
+- **Instant serverless cold starts** — a gzip catalog snapshot restores eligible entries from disk instead of re-scraping GitHub.
 - **Progressive disclosure** — agents load a lightweight meta-tool and mount skills on demand, saving context tokens.
 
 ---
@@ -51,7 +51,7 @@ Skills are markdown instruction files. An agent discovers them via search, loads
 
 ### Prerequisites
 
-- Node.js `>= 18`
+- Node.js 24 LTS (verified with 24.22.3)
 - npm `>= 9`
 
 ### Install & run
@@ -72,12 +72,13 @@ Open <http://localhost:3000>.
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `PORT` | Server port | `3000` |
+| `PORT` | Server port (0 chooses a free port) | `3000` |
+| `HOST` | Bind address (use `127.0.0.1` for local-only access) | `0.0.0.0` |
 | `NODE_ENV` | `development` or `production` | `development` |
 | `APP_URL` | Optional public URL override for generated links | auto-detected |
 | `GITHUB_TOKEN` | Optional GitHub token — avoids API rate limits while scraping | none |
 
-> On first run the server scrapes all configured repositories and builds the on-disk content store. Subsequent starts hydrate instantly from the cache.
+> The first run can load the bundled snapshot. A valid local cache takes precedence; a stale one is refreshed in the background. Only an installation with neither usable source needs an initial live sync.
 
 ---
 
@@ -113,7 +114,7 @@ Pre-generated snippets for every supported client are available at `GET /api/mcp
 | Tool | Purpose |
 | :--- | :--- |
 | `search_agent_skills` | Search the catalog by keyword, category, or topic |
-| `get_skill_manual` | Load the full `SKILL.md` for a skill to follow its instructions |
+| `get_skill_manual` | Read one manual with its stored source and repository license; use its exact ID |
 | `list_active_skills` | List connected repositories and pinned tools |
 
 ---
@@ -139,13 +140,19 @@ const result = await document.modelContext.executeTool(search, { keyword: 'three
 
 ---
 
+## Choosing the right manual
+
+Prefer the exact, case-sensitive ID returned by search. A unique display name is accepted for convenience; an ambiguous name returns candidate IDs and no manual. The response reports repository, path, branch, recorded license and last sync when available. These fields are stored metadata, not an immutable commit or file-level license proof. The shared inspector retains method, event type and timing only.
+
 ## Security
 
 Every `SKILL.md` that enters the catalog is screened before it can be served to a model:
 
-1. **License allowlist** — repositories must use an approved open-source license (MIT, Apache-2.0, BSD, MPL-2.0, ISC, Unlicense).
+1. **Repository metadata gate** — only recorded eligible sources with an explicit MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, MPL-2.0, ISC or Unlicense identifier are served. Missing identifiers, `NOASSERTION`, unknown licenses and orphan entries are withheld. A confirmed removal or changed license evicts its records; an unavailable metadata service does not overturn the last known check.
 2. **Prompt-injection audit** — 8 pattern categories (instruction override, system-prompt leak, data exfiltration, dangerous commands, hidden content, social engineering, credential harvest, network beacon).
 3. **Quarantine** — flagged files are stored with a quarantine marker and excluded from search and `get_skill_manual`.
+
+The [GitHub license API](https://docs.github.com/en/rest/licenses/licenses) recognizes a repository license file, not exceptions inside individual files. Neither this gate nor a pattern check grants rights, proves content safe or authorizes a tool call. Check the exact file and its terms before reuse. Archived Git history and existing local stores are not erased by filtering. [WebMCP draft](https://webmachinelearning.github.io/webmcp/) · [MCP tool security guidance](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#security-considerations).
 
 The auditor is implemented in `server/skill-security-auditor.ts` (with a standalone PowerShell twin at `scripts/audit-skills.ps1`).
 
@@ -169,7 +176,16 @@ The `vercel` branch packages the server as a serverless function:
 - `vercel.json` rewrites `/api/*`, `/llms.txt`, `/robots.txt`, `/webmcp.json`, and `/.well-known/*` to the handler.
 - A gzip **catalog snapshot** (`data/skills-snapshot.json.gz`) hydrates the registry on cold starts, so the demo responds instantly without scraping GitHub.
 
-Regenerate the snapshot after the catalog changes:
+Check the change offline (uses only local fixtures and files):
+
+```bash
+npm test
+npm run lint
+npm run build
+npm run test:smoke
+```
+
+Regenerate the snapshot from a local cache after the catalog changes. To filter the already bundled gzip in place without a cache or network, use `npm run snapshot -- --filter-bundled`. Both paths enforce the same inclusion rule. The inherited gzip remains unchanged in the source-only revision: regenerate it before redistributing it. See [catalog trust review](docs/catalog-trust-review.md).
 
 ```bash
 npm run snapshot

@@ -1,3 +1,4 @@
+import { hasAllowedLicense } from './catalog-policy.mjs';
 import { AgentSkill, SkillTool } from '../src/types.js';
 import { skillContentStore } from './skill-content-store.js';
 import { auditSkillContent } from './skill-security-auditor.js';
@@ -24,6 +25,7 @@ export class GitHubSkillScraper {
     description: string;
     error?: string;
     defaultBranch?: string;
+    temporarilyUnavailable?: boolean;
   }> {
     try {
       const response = await fetch(`${GITHUB_API_BASE}/repos/${owner}/${repo}`, {
@@ -48,29 +50,18 @@ export class GitHubSkillScraper {
       const description = data.description || '';
       const defaultBranch = data.default_branch || 'main';
 
-      // Strict open-source license check
-      const validLicenses = ['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'MPL-2.0', 'ISC', 'Unlicense'];
-      // Allow NOASSERTION/None for known public repos — they're public, just missing SPDX metadata.
-      // The scraper only reads SKILL.md markdown, not executable code, so this is safe.
-      const allowNoAssertion = true;
-      let isEligible = false;
-
-      if (spdxId && validLicenses.includes(spdxId)) {
-        isEligible = true;
-      } else if ((!spdxId || spdxId === 'NOASSERTION') && allowNoAssertion) {
-        isEligible = true;
-      }
+      const isEligible = hasAllowedLicense(spdxId);
 
       return {
         isValid: isEligible,
-        license: spdxId || 'None/Private',
+        license: spdxId,
         stars,
         description,
         defaultBranch,
         error: isEligible ? undefined : `Ineligible license: ${spdxId || 'None'}. Must be MIT, Apache-2.0, etc.`
       };
     } catch (error: any) {
-      return { isValid: false, license: null, stars: 0, description: '', error: error.message };
+      return { isValid: false, license: null, stars: 0, description: '', temporarilyUnavailable: true, error: error.message };
     }
   }
 

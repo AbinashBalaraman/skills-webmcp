@@ -39,23 +39,19 @@ export class BackgroundSyncEngine {
   private tryLoadCache(): void {
     try {
       if (fs.existsSync(CACHE_FILE)) {
-        const stat = fs.statSync(CACHE_FILE);
-        if (Date.now() - stat.mtimeMs > CACHE_MAX_AGE_MS) {
-          console.log('[sync-cache] cache stale (>20h) — will re-scrape');
-        } else {
-          const raw = fs.readFileSync(CACHE_FILE, 'utf-8');
-          const data = JSON.parse(raw);
-          const loaded = this.registry.loadFromCache(data);
-          this.cacheFresh = loaded > 0;
-          console.log(`[sync-cache] loaded ${loaded} skills from disk cache (skipping cold-start scrape)`);
-          return;
-        }
+        const stale = Date.now() - fs.statSync(CACHE_FILE).mtimeMs > CACHE_MAX_AGE_MS;
+        const data = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
+        const loaded = this.registry.loadFromCache(data);
+        // Even stale local evidence is newer than the bundled snapshot: never
+        // resurrect revoked entries while waiting for a fresh license lookup.
+        this.cacheFresh = !stale;
+        console.log(`[sync-cache] loaded ${loaded} records from disk (${stale ? 'refresh due' : 'fresh'})`);
+        return;
       }
-      // No fresh writable cache — try the bundled snapshot (instant hydration).
-      this.tryLoadSnapshot();
     } catch (err: any) {
-      console.log(`[sync-cache] cache load failed: ${err.message} — falling back to scrape`);
+      console.log(`[sync-cache] cache load failed: ${err.message} — trying bundled snapshot`);
     }
+    this.tryLoadSnapshot();
   }
 
   // Hydrate the registry from the bundled gzip snapshot. Used on serverless
@@ -68,11 +64,9 @@ export class BackgroundSyncEngine {
         const raw = zlib.gunzipSync(gz).toString('utf-8');
         const data = JSON.parse(raw);
         const loaded = this.registry.loadFromCache(data);
-        if (loaded > 0) {
-          this.cacheFresh = true;
-          console.log(`[sync-cache] hydrated ${loaded} skills from bundled snapshot (${(gz.length / 1048576).toFixed(1)}MB gz)`);
-          return;
-        }
+        this.cacheFresh = true;
+        console.log(`[sync-cache] hydrated ${loaded} skills from bundled snapshot (${(gz.length / 1048576).toFixed(1)}MB gz)`);
+        return;
       } catch (err: any) {
         console.log(`[sync-cache] snapshot load failed (${candidate}): ${err.message}`);
       }
@@ -139,6 +133,7 @@ export class BackgroundSyncEngine {
     let reposUpdated = 0;
     let totalSkillsAudited = 0;
     let compliantReposCount = 0;
+    let shouldSave = false;
 
     this.logAudit('system', 'verified', `Starting comprehensive automated audit across ${repos.length} registered GitHub repositories...`);
 
@@ -149,7 +144,12 @@ export class BackgroundSyncEngine {
         // 1. Audit License & Metadata
         const auditResult = await githubScraper.auditRepository(repo.owner, repo.repo);
         
+        if (auditResult.temporarilyUnavailable) {
+          this.logAudit(`${repo.owner}/${repo.repo}`, 'skipped', 'License lookup unavailable; keeping last-known catalog state.');
+          continue;
+        }
         if (!auditResult.isValid) {
+          shouldSave = true;
           this.logAudit(`${repo.owner}/${repo.repo}`, 'skipped', `Flagged and removed: ${auditResult.error || 'Invalid or missing open-source license'}.`);
           repo.status = 'error';
           repo.isEligibleOpenSource = false;
@@ -165,7 +165,7 @@ export class BackgroundSyncEngine {
         repo.license = auditResult.license ?? undefined;
         repo.stars = auditResult.stars;
         if (auditResult.description) repo.description = auditResult.description;
-        repo.auditNotes = 'Verified permissible open-source license. Safe for commercial and research tool execution.';
+        repo.auditNotes = 'Repository license identifier matches catalog policy; file terms may differ.';
         
         this.logAudit(`${repo.owner}/${repo.repo}`, 'licensed_ok', `License verified (${auditResult.license}). Scraping latest skills (incremental)...`);
 
@@ -204,7 +204,7 @@ export class BackgroundSyncEngine {
     this.isRunning = false;
     this.nextScheduledRunAt = new Date(Date.now() + this.intervalMs).toISOString();
 
-    if (reposUpdated > 0) {
+    if (shouldSave || reposUpdated > 0) {
       this.saveCache();
     }
 

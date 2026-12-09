@@ -9,7 +9,9 @@
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "lint": "tsc --noEmit",
-    "snapshot": "node scripts/generate-snapshot.mjs"
+    "snapshot": "node scripts/generate-snapshot.mjs",
+    "test": "node --import tsx --test tests/*.test.mjs",
+    "test:smoke": "node tests/catalog-server-smoke.mjs"
   },
   "keywords": [
     "model-context-protocol",
