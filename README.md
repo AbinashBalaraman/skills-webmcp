@@ -243,6 +243,7 @@ Full table: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 npm run dev        # Express + Vite, hot reload
 npm run typecheck  # tsc --noEmit
 npm test           # Vitest unit + integration tests
+npm run check:human # black-box audit of a running instance (APP_URL=...)
 npm run build      # Vite client + bundled Express server
 npm start          # run dist/server.cjs
 ```

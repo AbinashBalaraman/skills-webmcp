@@ -1017,9 +1017,11 @@ export function normalizeCatalog(
     const tags = new Set((next.tags ?? []).map((tag) => tag.toLowerCase()));
     const isFallback = tags.has('no-skill-md') || tags.has('fallback');
     const isSyntheticFallback = next.frontmatter?.fallback === true;
-    const bodyLength = (next.readmeContent ?? '').trim().length;
 
-    if (dropEmptyFallbacks && (isFallback || isSyntheticFallback) && bodyLength < 200) {
+    // A repository that contains no SKILL.md gets one synthesized placeholder.
+    // Drop it regardless of body length: it is not an instruction file and must
+    // never be served as a resource.
+    if (dropEmptyFallbacks && (isFallback || isSyntheticFallback)) {
       emptyRemoved += 1;
       continue;
     }

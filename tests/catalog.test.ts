@@ -628,7 +628,10 @@ describe('normalizeCatalog', () => {
     category: 'skills',
     tags: ['no-skill-md', 'fallback'],
     frontmatter: { fallback: true },
-    readmeContent: '# Empty Repo\n\nNo SKILL.md found.',
+    readmeContent:
+      '# Empty Repo\n\nNo SKILL.md found. Add a SKILL.md file to expose instruction files. ' +
+      'This placeholder is intentionally long so the test proves that fallback ' +
+      'entries are dropped by tag, not only by a short body length.',
     pathInRepo: 'SKILL.md',
   });
   const critical = makeSkill({

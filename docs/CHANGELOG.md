@@ -43,6 +43,11 @@ unchanged, but several wire-level behaviours are intentionally different.
   17 eligible repositories (289 duplicates removed, 1,003 unlicensed skills
   excluded). The snapshot is 8.3 MB gzip.
 - Quarantined skills are excluded from search, resources and by-id lookups.
+- Repository placeholders ("No SKILL.md found") are dropped by tag, never served
+  as resources.
+- Added `npm run check:human`, a dependency-free 48-check black-box audit for a
+  running deployment (MCP transport, tools, resources, prompts, WebMCP, catalog,
+  security).
 
 ### Security and operations
 
