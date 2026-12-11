@@ -137,7 +137,7 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
               <ShieldCheck className="w-3.5 h-3.5" />
               Verified Multi-Repo Index
             </span>
-            <span className="text-xs text-slate-400">Paginated Infinite Scroll (1,000+ Skills)</span>
+            <span className="text-xs text-slate-400">Paginated Infinite Scroll (thousands of skills)</span>
           </div>
           <h2 className="text-xl font-bold text-white tracking-tight">
             Open-Source Agent Skills & MCP Repositories
@@ -221,7 +221,7 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
                 setSelectedRepoId('all');
               }
             }}
-            placeholder="Search 1,000+ skills (e.g. 3d bee, three.js, docker, security, unsloth, git diff, fastmcp)..."
+            placeholder="Search thousands of skills (e.g. 3d bee, three.js, docker, security, git diff, fastmcp)..."
             className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-14 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
           />
           {searchQuery && (

@@ -1,0 +1,13 @@
+node_modules
+dist
+build
+coverage
+.git
+.github
+.env
+.env.*
+.skill-store
+.skills-cache.json
+*.log
+data/*.json
+!data/skills-snapshot.json.gz

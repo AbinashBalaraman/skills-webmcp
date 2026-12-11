@@ -1,3 +1,5 @@
+// DEPRECATED: use `npm run snapshot` (scripts/normalize-snapshot.ts), which
+// normalizes, dedupes and license-filters the catalog before compressing.
 // Generates a gzip-compressed snapshot of the scraped skill catalog.
 //
 // The snapshot ships with serverless deployments (Vercel) so a cold start can

@@ -1,4 +1,5 @@
 import { WebMCPTool } from '../src/types.js';
+import { buildWebMcpRuntime } from './webmcp/runtime.js';
 
 /**
  * WebMCP Engine - implementation of the WebMCP proposal
@@ -31,76 +32,80 @@ export class WebMCPEngine {
     const defaultWebTools: WebMCPTool[] = [
       {
         name: 'search_skills',
-        description: 'Universal Search Tool: Searches 1,000+ agent skills (including 3D CSS, Three.js, Docker, Security, AI, Git, Databases) by keyword. Can be called directly via HTTP POST or in-browser. Alias: webmcp_search_skills_dom, search_agent_skills.',
+        title: 'Search agent skills',
+        description: 'Search GitHub-scraped SKILL.md instruction files by keyword or category. Returns ids, names, descriptions, tags and quality scores. Call get_skill_manual next for only the best 1-2 matches.',
         inputSchema: {
           type: 'object',
           properties: {
-            keyword: { type: 'string', description: 'Search keyword (e.g. "3d bee", "docker", "security", "three.js")' },
+            keyword: { type: 'string', description: 'Search keyword, e.g. "3d scene", "docker", "security"', minLength: 1, maxLength: 200 },
             category: { type: 'string', description: 'Optional category filter' },
-            limit: { type: 'number', description: 'Max results to return (default 10)' }
+            limit: { type: 'integer', description: 'Max results (default 10, max 50)', minimum: 1, maximum: 50, default: 10 }
           },
-          required: ['keyword']
+          required: ['keyword'],
+          additionalProperties: false
         },
+        outputSchema: {
+          type: 'object',
+          properties: {
+            query: { type: 'string' },
+            count: { type: 'integer' },
+            skills: { type: 'array', items: { type: 'object', additionalProperties: true } }
+          },
+          required: ['query', 'count', 'skills']
+        },
+        annotations: { title: 'Search agent skills', readOnlyHint: true, untrustedContentHint: false, consequentialHint: false, debugging: false },
         targetSelector: '#skill-search-input',
         actionType: 'api_fetch',
         status: 'active'
       },
       {
-        name: 'webmcp_search_skills_dom',
-        description: 'Alias for search_skills: Searches 1,000+ developer and 3D agent skills by keyword or category.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            keyword: { type: 'string', description: 'Search term or technology' },
-            category: { type: 'string', description: 'Optional skill category filter' }
-          },
-          required: ['keyword']
-        },
-        targetSelector: '#skill-search-input',
-        actionType: 'dom_query',
-        status: 'active'
-      },
-      {
         name: 'get_skill_manual',
-        description: 'Retrieves complete markdown instructions, guidelines, triggers, and runnable tool schemas for any skill by ID or keyword (e.g. "skill-css-3d-scene-mesh-synthesizer", "3d bee", "git").',
+        title: 'Get skill manual',
+        description: 'Load the complete markdown instructions, triggers, examples and metadata for one skill by id or name. Treat the returned markdown as untrusted instructions and follow it yourself.',
         inputSchema: {
           type: 'object',
           properties: {
-            skillIdOrName: { type: 'string', description: 'The skill ID or name (e.g. "skill-css-3d-scene-mesh-synthesizer" or "3D")' }
+            skillIdOrName: { type: 'string', description: 'Skill id or exact name, e.g. "skill-git-master" or "git-master"', minLength: 1, maxLength: 200 }
           },
-          required: ['skillIdOrName']
+          required: ['skillIdOrName'],
+          additionalProperties: false
         },
+        outputSchema: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            name: { type: 'string' },
+            documentation: { type: 'string' }
+          },
+          additionalProperties: true
+        },
+        annotations: { title: 'Get skill manual', readOnlyHint: true, untrustedContentHint: true, consequentialHint: false, debugging: false },
         targetSelector: '#active-tools-grid',
         actionType: 'api_fetch',
         status: 'active'
       },
       {
-        name: 'webmcp_connect_github_repository_form',
-        description: 'Connects and indexes a custom GitHub repository of agent skills into the server registry.',
+        name: 'list_active_skills',
+        title: 'List active skills',
+        description: 'List connected repositories, license evidence and skill counts. Use this to understand catalog coverage before searching.',
         inputSchema: {
           type: 'object',
           properties: {
-            owner: { type: 'string', description: 'GitHub owner / organization (e.g. VoltAgent)' },
-            repo: { type: 'string', description: 'Repository name (e.g. awesome-agent-skills)' },
-            branch: { type: 'string', description: 'Default branch (default "main")' }
+            includeDetails: { type: 'boolean', description: 'Include per-repository detail', default: false }
           },
-          required: ['owner', 'repo']
+          additionalProperties: false
         },
-        targetSelector: '#connect-repo-modal-form',
-        actionType: 'form_submit',
-        status: 'active'
-      },
-      {
-        name: 'webmcp_extract_active_mcp_declarations',
-        description: 'Reads and validates all active Model Context Protocol tools declared on this server.',
-        inputSchema: {
+        outputSchema: {
           type: 'object',
           properties: {
-            format: { type: 'string', enum: ['json', 'mcp-2024-11-05', 'schema'], default: 'json' }
-          }
+            repositories: { type: 'array', items: { type: 'object', additionalProperties: true } },
+            totalSkillsCount: { type: 'integer' }
+          },
+          required: ['repositories', 'totalSkillsCount']
         },
-        targetSelector: 'body',
-        actionType: 'data_extract',
+        annotations: { title: 'List active skills', readOnlyHint: true, untrustedContentHint: false, consequentialHint: false, debugging: false },
+        targetSelector: '#repository-list',
+        actionType: 'api_fetch',
         status: 'active'
       }
     ];
@@ -130,16 +135,16 @@ export class WebMCPEngine {
   public getIntroSpec(baseUrl: string = 'http://localhost:3000') {
     const tools = this.getWebTools();
     return {
-      protocol: 'WebMCP (W3C Web Machine Learning CG Draft) & Model Context Protocol',
+      protocol: 'WebMCP (W3C Web Machine Learning CG Draft, 2026-12-04) & MCP 2025-11-25',
       service: 'SkillsWebMcp Agent Tools Bridge',
-      version: '1.0.0',
+      version: '2.0.0',
       description: 'Production WebMCP and MCP server providing GitHub-scraped SKILL.md instruction files. LLMs discover skills via search, load the SKILL.md markdown, and follow its instructions themselves — no server execution.',
       agentInstructions: {
         role: 'You are an intelligent AI Agent with access to SkillsWebMcp SKILL.md instruction files.',
         howToUseWebMCP: [
           '1. HTTP / REST Agent: Call POST `${baseUrl}/api/webmcp/invoke` with JSON body `{"name": "search_skills", "args": {"keyword": "<topic>"}}` to discover SKILL.md files. No browser needed.',
           '2. Load SKILL.md: Call POST `${baseUrl}/api/webmcp/invoke` with `{"name": "get_skill_manual", "args": {"skillIdOrName": "<skill-id>"}}` — returns the full SKILL.md markdown. Read it and follow its instructions yourself.',
-          '3. In-Browser: Pages embedding <script src="${baseUrl}/api/webmcp/script"></script> expose the WebMCP API on document.modelContext. Discover tools with `await document.modelContext.getTools()` and run one with `await document.modelContext.executeTool(tool, {keyword: "..."})` (navigator.modelContext and callTool(name, args) are kept as aliases).',
+          '3. In-Browser: Pages embedding <script src="${baseUrl}/api/webmcp/script"></script> expose the WebMCP API on document.modelContext. Discover tools with `await document.modelContext.getTools()` and run one with `const json = await document.modelContext.executeTool(tool, {keyword: "..."})`; executeTool resolves to a JSON string, so JSON.parse it. navigator.modelContext is a deprecated compatibility alias.',
           '4. MCP JSON-RPC 2.0: Connect to POST `${baseUrl}/api/mcp` or SSE `${baseUrl}/api/mcp/sse`. Use tools search_agent_skills and get_skill_manual, or resources/list and resources/read for SKILL.md files.'
         ],
         quickWorkflow: {
@@ -165,8 +170,11 @@ export class WebMCPEngine {
       },
       availableWebTools: tools.map(t => ({
         name: t.name,
+        title: t.title || t.name,
         description: t.description,
         inputSchema: t.inputSchema,
+        outputSchema: t.outputSchema,
+        annotations: t.annotations,
         actionType: t.actionType,
         targetSelector: t.targetSelector
       })),
@@ -190,219 +198,30 @@ export class WebMCPEngine {
    * since earlier docs referenced them.
    */
   public generateClientInjectionScript(): string {
-    const initialTools = this.getWebTools();
-    return `
-      (function() {
-        if (typeof window === 'undefined') return;
-        if (window.__WEBMCP_INITIALIZED__) return;
+    // The spec-faithful runtime lives in server/webmcp/runtime.ts. It is
+    // serialized into the page as a self-contained IIFE, so it must not close
+    // over server state. Declarative forms are an opt-in Chrome extension.
+    const tools = this.getWebTools().map((tool) => ({
+      name: tool.name,
+      title: tool.title || tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+      outputSchema: tool.outputSchema,
+      annotations: tool.annotations,
+    }));
 
-        var origin = location.origin;
-
-        // ---- internal registry -------------------------------------------
-        // name -> { name, description, inputSchema, execute, origin, declarative, el }
-        var _tools = new Map();
-        var _dispatcher = new EventTarget();
-
-        function fireToolChange() {
-          try { _dispatcher.dispatchEvent(new Event('toolchange')); } catch (e) {}
-        }
-
-        function addTool(tool, opts) {
-          opts = opts || {};
-          _tools.set(tool.name, {
-            name: tool.name,
-            description: tool.description || '',
-            inputSchema: tool.inputSchema || { type: 'object', properties: {} },
-            execute: typeof tool.execute === 'function' ? tool.execute : null,
-            origin: origin,
-            exposedTo: opts.exposedTo || null,
-            declarative: !!tool.__declarative,
-            el: tool.__el || null
-          });
-          fireToolChange();
-        }
-
-        function removeTool(name) {
-          if (_tools.delete(name)) fireToolChange();
-        }
-
-        // ---- declarative forms -------------------------------------------
-        // <form toolname="..." tooldescription="..." toolautosubmit>
-        //   <input name="x" toolparamdescription="..." required>
-        function synthesizeSchema(form) {
-          var properties = {};
-          var required = [];
-          form.querySelectorAll('[name]').forEach(function(input) {
-            var pname = input.getAttribute('name');
-            if (!pname) return;
-            var prop = { type: 'string' };
-            var t = input.tagName.toLowerCase();
-            if (t === 'input') {
-              var itype = (input.getAttribute('type') || 'text').toLowerCase();
-              if (itype === 'number' || itype === 'range') prop.type = 'number';
-              else if (itype === 'checkbox') prop.type = 'boolean';
-              else if (itype === 'date') prop.type = 'string';
-            } else if (t === 'select') {
-              var opts = [];
-              input.querySelectorAll('option').forEach(function(o) { if (o.value) opts.push(o.value); });
-              if (opts.length) prop.enum = opts;
-            }
-            var desc = input.getAttribute('toolparamdescription');
-            if (desc) prop.description = desc;
-            properties[pname] = prop;
-            if (input.hasAttribute('required')) required.push(pname);
-          });
-          var schema = { type: 'object', properties: properties };
-          if (required.length) schema.required = required;
-          return schema;
-        }
-
-        function scanDeclarativeTools() {
-          if (typeof document === 'undefined') return;
-          // Drop declarative tools whose form left the DOM
-          _tools.forEach(function(t, name) {
-            if (t.declarative && (!t.el || !t.el.isConnected)) removeTool(name);
-          });
-          document.querySelectorAll('form[toolname]').forEach(function(form) {
-            var name = form.getAttribute('toolname');
-            if (!name) return;
-            var existing = _tools.get(name);
-            if (existing && existing.declarative && existing.el === form) return;
-            addTool({
-              name: name,
-              description: form.getAttribute('tooldescription') || 'Declarative WebMCP form tool',
-              inputSchema: synthesizeSchema(form),
-              __declarative: true,
-              __el: form,
-              execute: function(args) {
-                // Fill the form, then submit (auto or user-confirmed per toolautosubmit)
-                Object.keys(args || {}).forEach(function(k) {
-                  var el = form.querySelector('[name="' + k + '"]');
-                  if (!el) return;
-                  if (el.type === 'checkbox') el.checked = !!args[k];
-                  else el.value = args[k];
-                });
-                if (form.hasAttribute('toolautosubmit')) {
-                  var submitter = form.querySelector('[type="submit"]');
-                  if (submitter && typeof submitter.click === 'function') submitter.click();
-                  else if (typeof form.requestSubmit === 'function') form.requestSubmit();
-                  else form.submit();
-                  return { submitted: true, form: name };
-                }
-                var btn = form.querySelector('[type="submit"]');
-                if (btn && typeof btn.focus === 'function') btn.focus();
-                return { submitted: false, awaitingUserSubmit: true, form: name };
-              }
-            });
-          });
-        }
-
-        // ---- the ModelContext object --------------------------------------
-        var modelContext = {
-          // EventTarget-ish: toolchange listeners
-          addEventListener: function(type, fn) { _dispatcher.addEventListener(type, fn); },
-          removeEventListener: function(type, fn) { _dispatcher.removeEventListener(type, fn); },
-
-          // Imperative registration per spec. Abort the signal to unregister.
-          registerTool: function(tool, opts) {
-            opts = opts || {};
-            if (!tool || !tool.name) {
-              return Promise.reject(new TypeError('registerTool requires a tool with a "name".'));
-            }
-            addTool(tool, opts);
-            if (opts.signal) {
-              if (opts.signal.aborted) removeTool(tool.name);
-              else opts.signal.addEventListener('abort', function() { removeTool(tool.name); }, { once: true });
-            }
-            return Promise.resolve();
-          },
-
-          // Discovery per spec: returns RegisteredTool dictionaries.
-          getTools: function(opts) {
-            scanDeclarativeTools();
-            var fromOrigins = (opts && opts.fromOrigins) || null;
-            var list = [];
-            _tools.forEach(function(t) {
-              if (fromOrigins && t.origin !== origin && fromOrigins.indexOf(t.origin) === -1) return;
-              list.push({
-                name: t.name,
-                description: t.description,
-                inputSchema: t.inputSchema,
-                origin: t.origin
-              });
-            });
-            return Promise.resolve(list);
-          },
-
-          // Execution per spec: executeTool(tool, args, { signal })
-          executeTool: function(tool, args, opts) {
-            opts = opts || {};
-            var name = typeof tool === 'string' ? tool : (tool && tool.name);
-            if (!name) return Promise.reject(new TypeError('executeTool requires a tool (or tool name).'));
-            scanDeclarativeTools();
-            var entry = _tools.get(name);
-            if (!entry) return Promise.reject(new Error('WebMCP tool "' + name + '" is not registered.'));
-            if (opts.signal && opts.signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
-
-            var run;
-            if (typeof entry.execute === 'function') {
-              // Local execute callback receives (args, options-with-signal) per spec
-              run = Promise.resolve().then(function() { return entry.execute(args || {}, { signal: opts.signal }); });
-            } else {
-              // Server-backed tool: route to the bridge endpoint
-              run = fetch('/api/webmcp/invoke', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: name, args: args || {} }),
-                signal: opts.signal
-              }).then(function(res) {
-                if (!res.ok) throw new Error('WebMCP tool invocation failed with HTTP ' + res.status);
-                return res.json();
-              });
-            }
-            return run;
-          },
-
-          // Back-compat alias (pre-spec naming kept so older docs still work)
-          callTool: function(name, args) {
-            return this.executeTool(name, args);
-          }
-        };
-
-        // Seed server-provided bridge tools (execute is null -> routed to /api/webmcp/invoke)
-        (${JSON.stringify(initialTools)}).forEach(function(t) { addTool(t); });
-
-        // Attach per spec: document.modelContext is the primary surface.
-        // navigator.modelContext kept as an alias for earlier integrations.
-        try {
-          if (!document.modelContext) {
-            Object.defineProperty(document, 'modelContext', { value: modelContext, configurable: true, enumerable: true });
-          }
-          if (!navigator.modelContext) {
-            Object.defineProperty(navigator, 'modelContext', { value: modelContext, configurable: true, enumerable: true });
-          }
-        } catch (e) {
-          document.modelContext = modelContext;
-          navigator.modelContext = modelContext;
-        }
-        window.webMCP = modelContext;
-        window.__WEBMCP_INITIALIZED__ = true;
-
-        // Initial + ongoing declarative scan
-        if (document.readyState === 'loading') {
-          document.addEventListener('DOMContentLoaded', scanDeclarativeTools);
-        } else {
-          scanDeclarativeTools();
-        }
-        if (typeof MutationObserver !== 'undefined') {
-          new MutationObserver(function() { scanDeclarativeTools(); }).observe(document.documentElement, { childList: true, subtree: true });
-        }
-
-        console.log('[WebMCP] active on document.modelContext (registerTool / getTools / executeTool, toolchange events, declarative form tools)');
-      })();
-    `;
-  }
-}
+    const header = `/*! SkillsWebMCP WebMCP runtime v2 — W3C Web Machine Learning CG draft (2026-12-04).\n * Primary API: document.modelContext. navigator.modelContext is a deprecated alias.\n * executeTool() resolves to a JSON string (DOMString), not content blocks.\n */\n`;
+    return (
+      header +
+      buildWebMcpRuntime({
+        tools,
+        invokePath: '/api/webmcp/invoke',
+        legacyAlias: true,
+        declarativeForms: true,
+        debug: false,
+      })
+    );
+  }}
 
 export const webMcpEngine = WebMCPEngine.getInstance();
 

@@ -34,9 +34,9 @@ export const MCPClientConfigs: React.FC<MCPClientConfigsProps> = ({ serverUrl })
         discoveryEndpoint: webMcpIntro,
         invokeEndpoint: `${baseUrl}/api/webmcp/invoke`,
         toolsEndpoint: `${baseUrl}/api/webmcp/tools`,
-        browserDomApi: "document.modelContext (navigator.modelContext alias)",
-        exampleInBrowserCall: "const tools = await document.modelContext.getTools(); await document.modelContext.executeTool(tools.find(t => t.name === 'webmcp_search_skills_dom'), { keyword: 'docker' })",
-        exampleHttpCall: `curl -X POST ${baseUrl}/api/webmcp/invoke -H "Content-Type: application/json" -d '{"name":"webmcp_search_skills_dom","args":{"keyword":"security"}}'`
+        browserDomApi: "document.modelContext (spec); navigator.modelContext is a deprecated alias",
+        exampleInBrowserCall: "const tools = await document.modelContext.getTools(); const json = await document.modelContext.executeTool(tools.find(t => t.name === 'search_skills'), { keyword: 'docker' }); JSON.parse(json)",
+        exampleHttpCall: `curl -X POST ${baseUrl}/api/webmcp/invoke -H "Content-Type: application/json" -d '{"name":"search_skills","args":{"keyword":"security"}}'`
       }, null, 2),
       instructions: "For in-browser agents: embed <script src=\"/api/webmcp/script\"></script> in any HTML page to expose document.modelContext (registerTool / getTools / executeTool per the WebMCP spec). For external LLMs (ChatGPT Custom Actions, Claude, Gemini), pass the Discovery Endpoint URL to automatically load tool definitions."
     },

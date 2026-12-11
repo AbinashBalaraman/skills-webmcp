@@ -1,18 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, CheckCircle2, RefreshCw, Calendar, Database, FileText, Check } from 'lucide-react';
+import { ShieldCheck, CheckCircle2, Calendar, Database, FileText, Check, BarChart3, Sparkles, AlertTriangle } from 'lucide-react';
 import { SyncEngineStatus } from '../types';
 
 export const SyncAuditDashboard: React.FC = () => {
   const [status, setStatus] = useState<SyncEngineStatus | null>(null);
+  const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch('/api/sync-engine/status');
-      if (res.ok) {
-        const data = await res.json();
-        setStatus(data);
-      }
+      const [statusRes, statsRes] = await Promise.all([
+        fetch('/api/sync-engine/status'),
+        fetch('/api/catalog/stats'),
+      ]);
+      if (statusRes.ok) setStatus(await statusRes.json());
+      if (statsRes.ok) setStats(await statsRes.json());
     } catch (err) {
       console.error('Failed to fetch sync engine status:', err);
     } finally {
@@ -65,11 +67,11 @@ export const SyncAuditDashboard: React.FC = () => {
             <Database className="w-4 h-4 text-indigo-400" />
           </div>
           <div className="text-2xl font-bold text-white font-mono">
-            {status ? status.totalSkillsAudited.toLocaleString() : '1,000+'}
+            {(stats?.totalSkills ?? status?.totalSkillsAudited ?? 0).toLocaleString()}
           </div>
           <p className="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
             <CheckCircle2 className="w-3 h-3" />
-            100% Synced & Ready
+            {stats?.totalRepositories ?? 0} repositories indexed
           </p>
         </div>
 
@@ -79,7 +81,7 @@ export const SyncAuditDashboard: React.FC = () => {
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="text-2xl font-bold text-emerald-400 font-mono">
-            {status ? status.openSourceLicensesVerified : '12'}
+            {status ? status.openSourceLicensesVerified : 0}
           </div>
           <p className="text-[11px] text-slate-400 mt-1">Active upstream sources</p>
         </div>
@@ -90,7 +92,7 @@ export const SyncAuditDashboard: React.FC = () => {
             <Calendar className="w-4 h-4 text-cyan-400" />
           </div>
           <div className="text-lg font-bold text-cyan-300 mt-1">
-            Updated Daily
+            {status?.nextScheduledRunAt ? new Date(status.nextScheduledRunAt).toLocaleDateString() : 'Daily'}
           </div>
           <p className="text-[11px] text-slate-400 mt-1">Automated daily refresh</p>
         </div>
@@ -101,12 +103,65 @@ export const SyncAuditDashboard: React.FC = () => {
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="text-lg font-bold text-white mt-1 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-            All Repos Healthy
+            <span className={`w-2 h-2 rounded-full ${(stats?.quarantined ?? 0) > 0 ? 'bg-amber-400' : 'bg-emerald-400'}`}></span>
+            {(stats?.quarantined ?? 0) > 0 ? `${stats.quarantined} quarantined` : 'Catalog clean'}
           </div>
-          <p className="text-[11px] text-emerald-400 mt-1">Schemas validated</p>
+          <p className="text-[11px] text-emerald-400 mt-1">
+            {stats?.averageQuality != null ? `Avg quality ${stats.averageQuality}/100` : 'Schemas validated'}
+          </p>
         </div>
       </div>
+
+      {/* Catalog quality */}
+      {stats && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <h3 className="font-semibold text-white text-sm flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-cyan-400" />
+              Catalog distribution
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(stats.byCategory || {})
+                .sort((a: any, b: any) => b[1] - a[1])
+                .slice(0, 12)
+                .map(([category, count]: any) => (
+                  <span
+                    key={category}
+                    className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-slate-300"
+                  >
+                    {category} <span className="text-cyan-400 font-mono">{count}</span>
+                  </span>
+                ))}
+            </div>
+          </div>
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <h3 className="font-semibold text-white text-sm flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-indigo-400" />
+              License evidence
+            </h3>
+            <div className="space-y-2">
+              {Object.entries(stats.byLicense || {})
+                .sort((a: any, b: any) => b[1] - a[1])
+                .slice(0, 5)
+                .map(([license, count]: any) => (
+                  <div key={license} className="flex items-center justify-between text-[11px] font-mono">
+                    <span className="text-slate-300">{license}</span>
+                    <span className="text-emerald-400">{count}</span>
+                  </div>
+                ))}
+              {Object.keys(stats.byLicense || {}).length === 0 && (
+                <p className="text-xs text-slate-500">No license metadata yet.</p>
+              )}
+            </div>
+            {stats.quarantined > 0 && (
+              <p className="text-[11px] text-amber-300 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                {stats.quarantined} file(s) excluded by the security audit
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Audit Log Stream */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
