@@ -4,11 +4,12 @@ import {
   ExternalLink, Pin, PinOff, FileText, Wrench, ShieldCheck, Code, Database, 
   Globe, Cloud, Bot, Layers, X, Loader2, Sparkles, Shield, ArrowDownCircle
 } from 'lucide-react';
-import { AgentSkill, SkillRepository } from '../types';
+import { SkillCard, SkillRepository } from '../types';
+import { ManualDialog } from './ManualDialog';
 
 interface RepositoryExplorerProps {
   repositories: SkillRepository[];
-  skills: AgentSkill[];
+  skills: SkillCard[];
   totalSkillsCount?: number;
   onTogglePin: (skillId: string) => void;
   onRefresh: () => void;
@@ -32,7 +33,7 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedRepoId, setSelectedRepoId] = useState('all');
-  const [selectedSkill, setSelectedSkill] = useState<AgentSkill | null>(null);
+  const [selectedSkill, setSelectedSkill] = useState<SkillCard | null>(null);
 
   // New Repo Modal State
   const [showAddModal, setShowAddModal] = useState(false);
@@ -318,15 +319,15 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
               <div className="space-y-1.5 mb-4">
                 <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
                   <Wrench className="w-3 h-3 text-slate-400" />
-                  Available Tool Actions ({skill.tools.length}):
+                  Available Tool Actions ({skill.toolNames.length}):
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {skill.tools.map(tool => (
+                  {skill.toolNames.map(name => (
                     <span
-                      key={tool.name}
+                      key={name}
                       className="px-2 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-800 font-mono text-[11px]"
                     >
-                      {tool.name}
+                      {name}
                     </span>
                   ))}
                 </div>
@@ -499,99 +500,11 @@ export const RepositoryExplorer: React.FC<RepositoryExplorerProps> = ({
         </div>
       )}
 
-      {/* Inspect SKILL.md Modal */}
       {selectedSkill && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl">
-            {/* Header */}
-            <div className="p-5 border-b border-slate-800 flex items-start justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                    {selectedSkill.category}
-                  </span>
-                  <span className="text-xs text-slate-400 font-mono">v{selectedSkill.version}</span>
-                </div>
-                <h3 className="text-lg font-bold text-white mt-1">{selectedSkill.name}</h3>
-                <p className="text-xs text-slate-400">Path: {selectedSkill.pathInRepo} ({selectedSkill.repoName})</p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    onTogglePin(selectedSkill.id);
-                    setSelectedSkill({ ...selectedSkill, isPinnedDirectTool: !selectedSkill.isPinnedDirectTool });
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 cursor-pointer ${
-                    selectedSkill.isPinnedDirectTool
-                      ? 'bg-indigo-600 text-white border-indigo-500'
-                      : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
-                  }`}
-                >
-                  <Pin className="w-3.5 h-3.5" />
-                  {selectedSkill.isPinnedDirectTool ? 'Pinned into MCP' : 'Pin to Direct Tools'}
-                </button>
-
-                <button onClick={() => setSelectedSkill(null)} className="text-slate-400 hover:text-slate-200 p-1 cursor-pointer">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Body */}
-            <div className="p-6 overflow-y-auto space-y-5 text-slate-300 text-xs">
-              
-              {/* YAML Triggers */}
-              {selectedSkill.frontmatter?.triggers && (
-                <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1.5">
-                    Agent Skill Semantic Triggers:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {selectedSkill.frontmatter.triggers.map((trig: string) => (
-                      <span key={trig} className="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/60 font-mono text-[11px]">
-                        "{trig}"
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Tools Schema */}
-              <div className="space-y-2">
-                <h4 className="font-semibold text-slate-200 text-sm flex items-center gap-2">
-                  <Wrench className="w-4 h-4 text-indigo-400" />
-                  Defined Tool Schemas ({selectedSkill.tools.length})
-                </h4>
-                {selectedSkill.tools.map(tool => (
-                  <div key={tool.name} className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-indigo-300 font-semibold text-xs">
-                        {tool.name}
-                      </span>
-                    </div>
-                    <p className="text-slate-400 text-xs">{tool.description}</p>
-                    <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 font-mono text-[11px] overflow-x-auto text-emerald-400">
-                      <pre>{JSON.stringify(tool.parameters, null, 2)}</pre>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Markdown Readme */}
-              <div className="space-y-2 pt-2 border-t border-slate-800">
-                <h4 className="font-semibold text-slate-200 text-sm flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-slate-400" />
-                  Documentation Content
-                </h4>
-                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 font-mono text-xs whitespace-pre-wrap text-slate-300 leading-relaxed max-h-60 overflow-y-auto">
-                  {selectedSkill.readmeContent}
-                </div>
-              </div>
-
-            </div>
-          </div>
-        </div>
+        <ManualDialog
+          card={skills.find(skill => skill.id === selectedSkill.id) ?? selectedSkill}
+          onClose={() => setSelectedSkill(null)} onTogglePin={onTogglePin}
+        />
       )}
 
     </div>

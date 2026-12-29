@@ -34,6 +34,10 @@ export interface AgentSkill {
   lastUpdated?: string;
 }
 
+/** Metadata needed to render a catalog card, never the manual or its schemas. */
+export type SkillCard = Pick<AgentSkill, 'id' | 'name' | 'repoId' | 'repoName' | 'category' |
+  'description' | 'tags' | 'pathInRepo' | 'isPinnedDirectTool'> & { toolNames: string[] };
+
 export interface SkillRepository {
   id: string;
   name: string;

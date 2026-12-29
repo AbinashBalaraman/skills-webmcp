@@ -5,13 +5,13 @@ import { ActiveToolsManager } from './components/ActiveToolsManager';
 import { MCPClientConfigs } from './components/MCPClientConfigs';
 import { LiveMCPInspector } from './components/LiveMCPInspector';
 import { SyncAuditDashboard } from './components/SyncAuditDashboard';
-import { AgentSkill, SkillRepository, MCPLogEntry } from './types';
+import { SkillCard, SkillRepository, MCPLogEntry } from './types';
 import { Loader2 } from 'lucide-react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'repos' | 'tools' | 'clients' | 'logs' | 'audit'>('repos');
   const [repositories, setRepositories] = useState<SkillRepository[]>([]);
-  const [skills, setSkills] = useState<AgentSkill[]>([]);
+  const [skills, setSkills] = useState<SkillCard[]>([]);
   const [logs, setLogs] = useState<MCPLogEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -45,7 +45,7 @@ export default function App() {
       }
 
       // Initial skills fetch (Page 1)
-      const skillsRes = await fetch(`/api/skills?page=1&limit=24&search=${encodeURIComponent(searchFilter)}&category=${encodeURIComponent(categoryFilter)}&repoId=${encodeURIComponent(repoFilter)}`);
+      const skillsRes = await fetch(`/api/skills?view=cards&page=1&limit=24&search=${encodeURIComponent(searchFilter)}&category=${encodeURIComponent(categoryFilter)}&repoId=${encodeURIComponent(repoFilter)}`);
       if (skillsRes.ok) {
         const skillsData = await skillsRes.json();
         setSkills(skillsData.skills || []);
@@ -71,7 +71,7 @@ export default function App() {
 
     try {
       const nextPage = skillsPage + 1;
-      const res = await fetch(`/api/skills?page=${nextPage}&limit=24&search=${encodeURIComponent(searchFilter)}&category=${encodeURIComponent(categoryFilter)}&repoId=${encodeURIComponent(repoFilter)}`);
+      const res = await fetch(`/api/skills?view=cards&page=${nextPage}&limit=24&search=${encodeURIComponent(searchFilter)}&category=${encodeURIComponent(categoryFilter)}&repoId=${encodeURIComponent(repoFilter)}`);
       if (res.ok) {
         const data = await res.json();
         setSkills(prev => [...prev, ...(data.skills || [])]);
@@ -154,9 +154,7 @@ export default function App() {
             )}
 
             {activeTab === 'tools' && (
-              <ActiveToolsManager
-                skills={skills}
-              />
+              <ActiveToolsManager />
             )}
 
             {activeTab === 'audit' && (
