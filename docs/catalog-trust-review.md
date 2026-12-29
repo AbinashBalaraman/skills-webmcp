@@ -28,4 +28,6 @@ Run `npm test`, `npm run lint`, `npm run build`, then `npm run test:smoke`. The 
 
 Only source changes are supplied here: no third-party manuals were added or republished. Before distributing a new snapshot, run `npm run snapshot -- --filter-bundled` locally and review the file-level terms of sources selected for distribution. Historical Git objects and existing on-disk stores are not erased.
 
-Next steps outside this slice: store a per-file blob revision with every served manual; separate fallback/placeholder records from real manuals; change the human repository list to metadata-first with an explicit detail fetch (it still receives whole records); run browser-level UX/accessibility and real client interoperability checks before a public release. No specific browser or public deployment is certified.
+Next steps outside this slice: store a per-file blob revision with every served manual; separate fallback/placeholder records from real manuals; run browser-level UX/accessibility and real client interoperability checks before a public release. No specific browser or public deployment is certified.
+
+The human explorer now requests card metadata via `GET /api/skills?view=cards` and requests exactly one manual via `GET /api/skills/manual/:id` when its Inspect button is selected. IDs, source paths, missing records, and plain-text rendering are explicit. The original full-shape REST list remains compatible for existing clients.

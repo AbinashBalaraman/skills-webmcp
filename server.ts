@@ -1,4 +1,5 @@
 import express from 'express';
+import type { AgentSkill, SkillCard } from './src/types';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
@@ -341,7 +342,7 @@ curl -X POST ${baseUrl}/api/mcp \\
     const parsedLimit = parseInt(req.query.limit as string || '24', 10);
     const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
     const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 24;
-    let allMatchedSkills: any[];
+    let allMatchedSkills: AgentSkill[];
 
     if (search) {
       allMatchedSkills = skillsRegistry.searchSkills(search, category, 1000);
@@ -363,7 +364,14 @@ curl -X POST ${baseUrl}/api/mcp \\
     const hasMore = endIndex < total;
 
     res.json({
-      skills: paginatedSkills,
+      // Existing REST clients retain the full shape; the dashboard opts into safe,
+      // explicit metadata so new fields cannot accidentally leak into every card.
+      skills: req.query.view === 'cards' ? paginatedSkills.map((s): SkillCard => ({
+        id: s.id, name: s.name, repoId: s.repoId, repoName: s.repoName,
+        category: s.category, description: s.description, tags: s.tags,
+        pathInRepo: s.pathInRepo, isPinnedDirectTool: s.isPinnedDirectTool,
+        toolNames: s.tools.map(tool => tool.name),
+      })) : paginatedSkills,
       page,
       limit,
       total,
@@ -378,6 +386,14 @@ curl -X POST ${baseUrl}/api/mcp \\
     const category = req.query.category as string | undefined;
     const limit = parseInt(req.query.limit as string || '15', 10);
     res.json(skillsRegistry.debugSearch(q, category, limit));
+  });
+
+  // The display name is not unique: only resolve the ID from the selected card.
+  app.get('/api/skills/manual/:id', (req, res) => {
+    const skill = skillsRegistry.getSkillById(req.params.id);
+    res.set('Cache-Control', 'no-store');
+    if (!skill) { res.status(404).json({ error: 'Manual is no longer in the catalog.' }); return; }
+    res.json({ skill, contentTrust: 'untrusted-third-party-text' });
   });
 
   // 6. Background Engine & Version Audit APIs

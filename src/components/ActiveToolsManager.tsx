@@ -3,15 +3,7 @@ import {
   Sparkles, Cpu, Play, CheckCircle, AlertCircle, Copy, Check, 
   Terminal, ShieldCheck, Zap, Info, Loader2 
 } from 'lucide-react';
-import { AgentSkill, MCPToolDefinition } from '../types';
-
-interface ActiveToolsManagerProps {
-  skills: AgentSkill[];
-}
-
-export const ActiveToolsManager: React.FC<ActiveToolsManagerProps> = ({
-  skills
-}) => {
+export const ActiveToolsManager: React.FC = () => {
   const [selectedTool, setSelectedTool] = useState<string>('search_agent_skills');
   const [inputPayload, setInputPayload] = useState<string>(
     JSON.stringify({ query: "unlazy", limit: 5 }, null, 2)

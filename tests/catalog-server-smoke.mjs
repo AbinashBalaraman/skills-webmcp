@@ -1,11 +1,11 @@
 // Production entrypoint smoke test; local snapshot/HTTP only, no GitHub sync.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { gzipSync } from 'node:zlib';
 const dir = mkdtempSync(join(tmpdir(),'skills-webmcp-http-'));
 const runtime = fileURLToPath(new URL('../dist/server.cjs',import.meta.url));
@@ -15,8 +15,10 @@ const skill = {id:'entry', repoId:'one', repoName:'fixture/example', name:'Examp
 mkdirSync(join(dir,'data'));
 writeFileSync(join(dir,'data/skills-snapshot.json.gz'),gzipSync(JSON.stringify({
   repositories:[repo,{...repo,id:'two',license:'NOASSERTION'}],
-  skills:[skill,{...skill,id:'second'}, {...skill,id:'withheld',repoId:'two'}],
+  skills:[skill,{...skill,id:'second',pathInRepo:'docs/SKILL.md',readmeContent:'Second fixture documentation.'}, {...skill,id:'withheld',repoId:'two'}],
 })));
+const browserCheck = process.argv.includes('--browser');
+if (browserCheck) symlinkSync(dirname(runtime), join(dir,'dist'), 'dir');
 const guard=join(dir,'offline.cjs');
 writeFileSync(guard,"globalThis.fetch = () => { throw Error('Unexpected external fetch in offline smoke test'); };");
 const child=spawn(process.execPath,['--require',guard,runtime],{cwd:dir,
@@ -45,6 +47,17 @@ try {
   assert.equal((await get('/api/health')).availableSkills,2);
   assert.equal((await get('/api/skills?repoId=two')).total,0);
   assert.deepEqual((await get('/api/skills')).skills.map(s=>s.id),['entry','second']);
+  const cards=await get('/api/skills?view=cards');
+  assert.deepEqual(cards.skills.map(x=>x.id), ['entry','second']);
+  assert.equal(cards.skills.some(s => 'readmeContent' in s || 'frontmatter' in s || 'tools' in s), false);
+  assert.equal(JSON.stringify(cards).includes(skill.readmeContent), false);
+  const detail=await get('/api/skills/manual/entry');
+  assert.equal(detail.skill.id, 'entry');
+  assert.equal(detail.skill.readmeContent, skill.readmeContent);
+  assert.equal(detail.contentTrust, 'untrusted-third-party-text');
+  for(const missing of ['withheld','Example','no-such-id']){
+    assert.equal((await fetch(base+'/api/skills/manual/'+missing)).status,404);
+  }
   assert.equal((await get('/api/mcp/info')).stats.totalSkills,2);
   assert.ok((await get('/api/webmcp/intro')).constructor === Object);
   const post = async (path, body) => {
@@ -74,6 +87,12 @@ try {
   assert.ok(events.length && events.every(e=>e.clientIp === undefined &&
     Object.keys(e.payload).every(k=>['event','method','durationMs'].includes(k))));
   assert.equal(JSON.stringify(events).includes(skill.readmeContent),false);
+  if (browserCheck) {
+    const script=fileURLToPath(new URL('./smoke-explorer.py',import.meta.url));
+    const result=spawnSync('python', [script,base], {stdio:'inherit', timeout:60000});
+    assert.ifError(result.error);
+    assert.equal(result.status,0,'Browser explorer smoke failed');
+  }
   console.log('PASS: loopback production health, eligibility, discovery, search, ambiguous names, manual and canonical MCP resource.');
 } finally {
   clearTimeout(timer); child.kill(); await closed; rmSync(dir,{recursive:true,force:true});
